@@ -212,7 +212,7 @@
                 <div
                   class="marker label-top"
                   :class="{ scanning: photoelectricSignal.bit0 === '1' }"
-                  data-x="1480"
+                  data-x="510"
                   data-y="1360"
                   @click="toggleBitValue(photoelectricSignal, 'bit0')"
                 >
@@ -222,7 +222,7 @@
                 <div
                   class="marker label-top"
                   :class="{ scanning: photoelectricSignal.bit1 === '1' }"
-                  data-x="1160"
+                  data-x="420"
                   data-y="1360"
                   @click="toggleBitValue(photoelectricSignal, 'bit1')"
                 >
@@ -232,8 +232,8 @@
                 <div
                   class="marker label-top"
                   :class="{ scanning: photoelectricSignal.bit2 === '1' }"
-                  data-x="440"
-                  data-y="1360"
+                  data-x="360"
+                  data-y="340"
                   @click="toggleBitValue(photoelectricSignal, 'bit2')"
                 >
                   <div class="marker-label">10003光电</div>
@@ -353,7 +353,7 @@
                   class="marker label-right"
                   :class="{ scanning: photoelectricSignal.bit14 === '1' }"
                   data-x="360"
-                  data-y="410"
+                  data-y="210"
                   @click="toggleBitValue(photoelectricSignal, 'bit14')"
                 >
                   <div class="marker-label">10015光电</div>
@@ -383,7 +383,7 @@
                 <div
                   class="motor-marker marker-show-label"
                   :class="{ running: motorRunning.bit2 === '1' }"
-                  data-x="440"
+                  data-x="400"
                   data-y="1490"
                   @click="toggleBitValue(motorRunning, 'bit2')"
                 >
@@ -504,7 +504,7 @@
                   class="motor-marker marker-show-label label-left"
                   :class="{ running: motorRunning.bit14 === '1' }"
                   data-x="230"
-                  data-y="410"
+                  data-y="210"
                   @click="toggleBitValue(motorRunning, 'bit14')"
                 >
                   <div class="marker-label">10015电机</div>
@@ -820,29 +820,19 @@
           </div>
         </div>
 
-        <!-- 手动启动 DBW32；点动 DBW34/36/38 按1松0 -->
+        <!-- 点动 DBW32/36/38/56/58 按1松0 -->
         <div class="manual-action-grid">
           <button
             type="button"
             class="manual-action manual-action--start"
-            :class="{ active: manualStartOn }"
+            :class="{ active: manualJogStates.start }"
             :disabled="manualMode !== 0"
-            @click="toggleManualStart"
+            @mousedown="jogPress('start')"
+            @mouseup="jogRelease('start')"
+            @mouseleave="jogRelease('start')"
           >
             <el-icon><VideoPlay /></el-icon>
-            <span>{{ manualStartOn ? '启动中' : '手动启动' }}</span>
-          </button>
-          <button
-            type="button"
-            class="manual-action manual-action--stop"
-            :class="{ active: manualJogStates.stop }"
-            :disabled="manualMode !== 0"
-            @mousedown="jogPress('stop')"
-            @mouseup="jogRelease('stop')"
-            @mouseleave="jogRelease('stop')"
-          >
-            <el-icon><VideoPause /></el-icon>
-            <span>停止</span>
+            <span>手动启动</span>
           </button>
           <button
             type="button"
@@ -868,9 +858,33 @@
             <el-icon><Bottom /></el-icon>
             <span>下降</span>
           </button>
+          <button
+            type="button"
+            class="manual-action"
+            :class="{ active: manualJogStates.center }"
+            :disabled="manualMode !== 0"
+            @mousedown="jogPress('center')"
+            @mouseup="jogRelease('center')"
+            @mouseleave="jogRelease('center')"
+          >
+            <el-icon><Aim /></el-icon>
+            <span>居中</span>
+          </button>
+          <button
+            type="button"
+            class="manual-action"
+            :class="{ active: manualJogStates.block }"
+            :disabled="manualMode !== 0"
+            @mousedown="jogPress('block')"
+            @mouseup="jogRelease('block')"
+            @mouseleave="jogRelease('block')"
+          >
+            <el-icon><Remove /></el-icon>
+            <span>阻挡</span>
+          </button>
         </div>
         <div class="manual-tip">
-          手动启动点击切换；停止、上升、下降需按住，松开即复位
+          手动启动、上升、下降、居中、阻挡需按住，松开即复位
         </div>
       </div>
     </div>
@@ -886,8 +900,20 @@ import { ipcRenderer } from 'electron';
 import OrderQueryDialog from '@/components/OrderQueryDialog.vue';
 
 // 手动点动点位地址（按1松0）与名称
-const MANUAL_JOG_ADDRS = { stop: 'W_DBW34', up: 'W_DBW36', down: 'W_DBW38' };
-const MANUAL_JOG_NAMES = { stop: '停止', up: '上升', down: '下降' };
+const MANUAL_JOG_ADDRS = {
+  start: 'W_DBW32',
+  up: 'W_DBW36',
+  down: 'W_DBW38',
+  center: 'W_DBW56',
+  block: 'W_DBW58'
+};
+const MANUAL_JOG_NAMES = {
+  start: '手动启动',
+  up: '上升',
+  down: '下降',
+  center: '居中',
+  block: '阻挡'
+};
 // 手动执行电机编号点位地址（未选择写0，电机1001-1015）
 const MANUAL_MOTOR_ADDRS = ['W_DBW24', 'W_DBW26', 'W_DBW28'];
 // 手动操作面板初始位置：right 距窗口右边缘，top 距窗口上边缘，单位像素
@@ -915,12 +941,16 @@ export default {
       manualPanelPos: { x: 0, y: 0 },
       // 手自动模式（DB1001.DBW30：手动0、自动1），默认手动
       manualMode: 0,
-      // 手动启动保持状态（DB1001.DBW32）
-      manualStartOn: false,
       // 手动执行电机编号1/2/3（DB1001.DBW24/26/28，0为未选择）
       manualMotorSlots: [{ value: 0 }, { value: 0 }, { value: 0 }],
-      // 点动按钮按下状态
-      manualJogStates: { up: false, down: false, stop: false },
+      // 点动按钮按下状态（按1松0）
+      manualJogStates: {
+        start: false,
+        up: false,
+        down: false,
+        center: false,
+        block: false
+      },
       buttonStates: {
         start: false,
         stop: false,
@@ -993,7 +1023,7 @@ export default {
         },
         {
           x: 230,
-          y: 420,
+          y: 350,
           width: 100,
           rotation: 270,
           arrowCount: 4
@@ -1303,39 +1333,8 @@ export default {
       this.addLog(
         `手动操作：切换为${mode === 0 ? '手动' : '自动'}模式（DBW30=${mode}）`
       );
-      // 切回自动时清掉手动启动与点动，避免残留输出
-      if (mode === 1) {
-        if (this.manualStartOn) {
-          this.manualStartOn = false;
-          this.pulseWriteToPLC('W_DBW32', 0);
-          this.addLog('手动操作：手动启动停止（DBW32=0）');
-        }
-        this.releaseManualJogs();
-      }
-    },
-    // 手动启动/停止（DB1001.DBW32：1启动，再次按下写0）
-    toggleManualStart() {
-      if (this.manualMode !== 0) return;
-      const next = !this.manualStartOn;
-      this.$confirm(
-        next ? '确定要手动启动吗？' : '确定要停止手动启动吗？',
-        '手动启动',
-        {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          type: 'warning'
-        }
-      )
-        .then(() => {
-          this.manualStartOn = next;
-          this.pulseWriteToPLC('W_DBW32', next ? 1 : 0);
-          this.addLog(
-            `手动操作：手动启动${next ? '置位' : '停止'}（DBW32=${
-              next ? 1 : 0
-            }）`
-          );
-        })
-        .catch(() => {});
+      // 切回自动时松开全部点动，避免残留输出
+      if (mode === 1) this.releaseManualJogs();
     },
     // 手动执行电机编号下发（未选择写0，电机1001-1015）
     handleManualMotorChange(index, value) {
@@ -1367,7 +1366,9 @@ export default {
     },
     // 松开全部点动按钮（面板关闭/退出页面时兜底）
     releaseManualJogs() {
-      ['up', 'down', 'stop'].forEach((action) => this.jogRelease(action));
+      ['start', 'up', 'down', 'center', 'block'].forEach((action) =>
+        this.jogRelease(action)
+      );
     },
     toggleButtonState(button) {
       if (button === 'start') {
@@ -3895,7 +3896,7 @@ export default {
 
     .manual-action-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 10px;
     }
 
@@ -3945,10 +3946,6 @@ export default {
       &--start {
         --action-color: #1e9e5a;
         --action-bg: #ebf8f1;
-      }
-      &--stop {
-        --action-color: #e5534b;
-        --action-bg: #fdeeed;
       }
     }
 

@@ -610,8 +610,8 @@ var variables = {
   W_DBW26: 'DB1001,INT26', // 手动执行电机编号2
   W_DBW28: 'DB1001,INT28', // 手动执行电机编号3
   W_DBW30: 'DB1001,INT30', // 手自动模式切换
-  W_DBW32: 'DB1001,INT32', // 手动启动
-  W_DBW34: 'DB1001,INT34', // 停止（按1松0）
+  W_DBW32: 'DB1001,INT32', // 手动启动（按1松0）
+  W_DBW34: 'DB1001,INT34', // 停止（面板已去掉按钮，不再周期写）
   W_DBW36: 'DB1001,INT36', // 上升
   W_DBW38: 'DB1001,INT38', // 下降
   W_DBW40: 'DB1001,INT40', // 有无半托
@@ -621,21 +621,25 @@ var variables = {
   W_DBW48: 'DB1001,INT48', // 下发任务号
   W_DBW50: 'DB1001,INT50', // 下发10009允许出货
   W_DBW52: 'DB1001,INT52', // A工位呼叫空托盘
-  W_DBW54: 'DB1001,INT54' // B工位呼叫空托盘
+  W_DBW54: 'DB1001,INT54', // B工位呼叫空托盘
+  W_DBW56: 'DB1001,INT56', // 居中（按1松0）
+  W_DBW58: 'DB1001,INT58' // 阻挡（按1松0）
 };
 
 // 仅心跳、全线控制与点动（按1松0）保持写；
 // 其余手动命令由渲染进程 writeSingleValueToPLC 脉冲下发、2秒后 cancelWriteToPLC 取消，
 // 避免 WCS 启动时用初值覆盖 PLC 侧已有指令
-var writeStrArr = [0, 0, 0, 0, 0, 0, 0];
+var writeStrArr = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 var writeAddArr = [
   'W_DBW0', // WCS看门狗心跳
   'W_DBW2', // WCS-全线启动
   'W_DBW4', // WCS-全线停止
   'W_DBW6', // WCS-故障复位
-  'W_DBW34', // 停止（按1松0）
+  'W_DBW32', // 手动启动（按1松0）
   'W_DBW36', // 上升（按1松0）
-  'W_DBW38' // 下降（按1松0）
+  'W_DBW38', // 下降（按1松0）
+  'W_DBW56', // 居中（按1松0）
+  'W_DBW58' // 阻挡（按1松0）
 ];
 
 // 给PLC写值

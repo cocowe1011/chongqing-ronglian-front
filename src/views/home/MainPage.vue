@@ -212,7 +212,7 @@
                 <div
                   class="marker label-top"
                   :class="{ scanning: photoelectricSignal.bit0 === '1' }"
-                  data-x="510"
+                  data-x="800"
                   data-y="1360"
                   @click="toggleBitValue(photoelectricSignal, 'bit0')"
                 >
@@ -222,7 +222,7 @@
                 <div
                   class="marker label-top"
                   :class="{ scanning: photoelectricSignal.bit1 === '1' }"
-                  data-x="420"
+                  data-x="610"
                   data-y="1360"
                   @click="toggleBitValue(photoelectricSignal, 'bit1')"
                 >
@@ -242,7 +242,7 @@
                 <div
                   class="marker label-right"
                   :class="{ scanning: photoelectricSignal.bit3 === '1' }"
-                  data-x="360"
+                  data-x="420"
                   data-y="1360"
                   @click="toggleBitValue(photoelectricSignal, 'bit3')"
                 >
@@ -363,7 +363,7 @@
                 <div
                   class="motor-marker marker-show-label"
                   :class="{ running: motorRunning.bit0 === '1' }"
-                  data-x="1480"
+                  data-x="800"
                   data-y="1490"
                   @click="toggleBitValue(motorRunning, 'bit0')"
                 >
@@ -373,7 +373,7 @@
                 <div
                   class="motor-marker marker-show-label"
                   :class="{ running: motorRunning.bit1 === '1' }"
-                  data-x="1160"
+                  data-x="610"
                   data-y="1490"
                   @click="toggleBitValue(motorRunning, 'bit1')"
                 >
@@ -381,10 +381,10 @@
                 </div>
                 <!-- 10003电机运行信号 -->
                 <div
-                  class="motor-marker marker-show-label"
+                  class="motor-marker marker-show-label label-left"
                   :class="{ running: motorRunning.bit2 === '1' }"
-                  data-x="400"
-                  data-y="1490"
+                  data-x="230"
+                  data-y="340"
                   @click="toggleBitValue(motorRunning, 'bit2')"
                 >
                   <div class="marker-label">10003电机</div>
@@ -994,18 +994,18 @@ export default {
       // 输送线流动箭头配置（坐标按平面图调整）
       conveyorArrows: [
         {
-          x: 1880,
+          x: 1970,
           y: 1490,
-          width: 200,
+          width: 160,
           rotation: 180,
-          arrowCount: 6
+          arrowCount: 5
         },
         {
-          x: 1380,
+          x: 1120,
           y: 1490,
-          width: 200,
+          width: 230,
           rotation: 180,
-          arrowCount: 6
+          arrowCount: 7
         },
         {
           x: 380,

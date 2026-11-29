@@ -504,6 +504,7 @@ function conPLC() {
           conn.addItems('DBB30'); // 码垛位扫码信息 DB1000.DBB30-49
           conn.addItems('DBB50'); // A工位空托盘码信息 DB1000.DBB50-69
           conn.addItems('DBB70'); // B工位空托盘码信息 DB1000.DBB70-89
+          conn.addItems('DBW90'); // 10009请求任务号 DB1000.DBW90
           // 单连接串行读写，避免 read/write 并发导致整批 BAD 255
           startPlcIoScheduler();
         }
@@ -593,6 +594,7 @@ var variables = {
   DBB30: 'DB1000,C30.20', // 码垛位扫码信息 DBB30-49
   DBB50: 'DB1000,C50.20', // A工位空托盘码信息 DBB50-69
   DBB70: 'DB1000,C70.20', // B工位空托盘码信息 DBB70-89
+  DBW90: 'DB1000,INT90', // 10009请求任务号
   // —— 写入（写入点位.csv / DB1001，均为标量 INT）——
   W_DBW0: 'DB1001,INT0', // WCS看门狗心跳
   W_DBW2: 'DB1001,INT2', // WCS-全线启动（系统在线）

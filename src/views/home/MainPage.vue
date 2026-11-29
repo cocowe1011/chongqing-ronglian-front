@@ -47,6 +47,198 @@
           </div>
         </div>
 
+        <!-- 订单信息列表区域 -->
+        <div class="order-list-section">
+          <div class="section-header">
+            <div class="section-title">
+              订单信息列表
+              <div class="title-actions">
+                <div
+                  class="refresh-btn"
+                  @click="refreshOrders"
+                  :class="{ 'is-loading': ordersLoading }"
+                >
+                  <el-icon><Refresh /></el-icon>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="scrollable-content">
+            <div class="order-list" v-if="ordersList.length > 0">
+              <div
+                v-for="order in ordersList"
+                :key="order.id"
+                class="order-item"
+                :class="
+                  order.orderStatus === 0
+                    ? 'pending'
+                    : order.orderStatus === 1
+                    ? 'running'
+                    : 'complete'
+                "
+              >
+                <div class="order-header">
+                  <div class="order-header-left">
+                    <span class="order-id">{{ order.orderId }}</span>
+                    <span
+                      v-if="order.simulationFlag === 1"
+                      class="order-status simulation"
+                    >
+                      模拟
+                    </span>
+                    <span
+                      class="order-status"
+                      :class="{ running: order.orderStatus === 1 }"
+                    >
+                      <el-icon v-if="order.orderStatus === 1" class="is-loading"
+                        ><Loading
+                      /></el-icon>
+                      {{ getOrderStatusText(order.orderStatus) }}
+                    </span>
+                  </div>
+                  <div class="order-header-actions">
+                    <button
+                      v-if="order.orderStatus === 0"
+                      class="order-action-btn order-action-btn--execute"
+                      :class="{ loading: order.isLoading }"
+                      @click="executeOrder(order)"
+                      :disabled="order.isLoading"
+                    >
+                      <el-icon v-if="order.isLoading" class="is-loading"
+                        ><Loading
+                      /></el-icon>
+                      <span>执行</span>
+                    </button>
+                    <button
+                      v-if="order.orderStatus === 0"
+                      class="order-action-btn order-action-btn--delete"
+                      :class="{ loading: order.isDeleting }"
+                      @click="deleteOrder(order)"
+                      :disabled="order.isDeleting"
+                    >
+                      <el-icon v-if="order.isDeleting" class="is-loading"
+                        ><Loading
+                      /></el-icon>
+                      <el-icon v-else><Delete /></el-icon>
+                      <span>删除</span>
+                    </button>
+                    <button
+                      v-if="order.orderStatus === 1"
+                      class="order-action-btn order-action-btn--complete"
+                      :class="{ loading: order.isLoading }"
+                      @click="finishOrder(order)"
+                      :disabled="order.isLoading"
+                    >
+                      <el-icon v-if="order.isLoading" class="is-loading"
+                        ><Loading
+                      /></el-icon>
+                      <span>完成</span>
+                    </button>
+                    <button
+                      v-if="order.orderStatus === 1"
+                      class="order-action-btn order-action-btn--cancel"
+                      :class="{ loading: order.isLoading }"
+                      @click="cancelOrder(order)"
+                      :disabled="order.isLoading"
+                    >
+                      <el-icon v-if="order.isLoading" class="is-loading"
+                        ><Loading
+                      /></el-icon>
+                      <span>取消</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="order-info">
+                  <div class="info-row">
+                    <span class="info-label">货物名称</span>
+                    <span class="info-value">{{
+                      order.productName || '--'
+                    }}</span>
+                    <span class="info-label">批次号</span>
+                    <span class="info-value">{{ order.batchNo || '--' }}</span>
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label">A工位</span>
+                    <span class="info-value">{{
+                      formatSpec(order.stationASpec)
+                    }}</span>
+                    <span class="info-label">B工位</span>
+                    <span class="info-value">{{
+                      formatSpec(order.stationBSpec)
+                    }}</span>
+                  </div>
+                  <div class="info-row" v-if="order.orderSource === 'M02'">
+                    <span class="info-label">作业号</span>
+                    <span class="info-value">{{
+                      order.batchTaskNo || '--'
+                    }}</span>
+                    <span class="info-label">产线</span>
+                    <span class="info-value">{{ order.lineCode || '--' }}</span>
+                  </div>
+                  <div class="info-row" v-if="order.orderSource === 'M02'">
+                    <span class="info-label">物料编码</span>
+                    <span class="info-value">{{ order.itemCode || '--' }}</span>
+                    <span class="info-label">生产日期</span>
+                    <span class="info-value">{{
+                      order.productionDate || '--'
+                    }}</span>
+                  </div>
+                  <div class="info-row" v-if="order.orderSource === 'M02'">
+                    <span class="info-label">质量状态</span>
+                    <span class="info-value">{{
+                      order.qualityStatus || '--'
+                    }}</span>
+                    <span class="info-label">每箱数量</span>
+                    <span class="info-value"
+                      >{{ order.quantityPerBox || '--' }}
+                      {{ order.unitCode || '' }}</span
+                    >
+                  </div>
+                  <div class="info-row">
+                    <span class="info-label">半托</span>
+                    <span class="info-value">{{
+                      formatHalfPallet(order.halfPalletCode)
+                    }}</span>
+                    <template v-if="order.orderSource === 'M02'">
+                      <span class="info-label">已贴码</span>
+                      <span class="info-value">{{
+                        order.loadedQuantity || 0
+                      }}</span>
+                      <span class="info-label">原半托</span>
+                      <span class="info-value">{{
+                        (order.goodsList || []).filter(
+                          (item) => item.sourceType === 'ORIGINAL'
+                        ).length
+                      }}</span>
+                    </template>
+                    <template v-else>
+                      <span class="info-label">已上货</span>
+                      <span class="info-value"
+                        >{{ order.loadedQuantity || 0 }}/{{
+                          (order.goodsList && order.goodsList.length) || 0
+                        }}</span
+                      >
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="empty-state">
+              <el-icon><Document /></el-icon>
+              <p>暂无订单信息</p>
+              <el-button
+                link
+                type="primary"
+                @click="refreshOrders"
+                class="refresh-link"
+              >
+                <el-icon><Refresh /></el-icon>
+                点击刷新
+              </el-button>
+            </div>
+          </div>
+        </div>
+
         <!-- 操作区 -->
         <div class="operation-panel">
           <div class="section-header">
@@ -203,6 +395,11 @@
                       <span class="queue-marker-count__queue">{{
                         getQueueTrayCount(marker.queueId)
                       }}</span>
+                      <span
+                        v-if="marker.queueId === 2 || marker.queueId === 3"
+                        class="queue-marker-count__plc"
+                        >/{{ getStationPalletQty(marker.queueId) }}</span
+                      >
                     </span>
                     <span class="queue-marker-name">{{ marker.name }}</span>
                   </div>
@@ -509,6 +706,26 @@
                 >
                   <div class="marker-label">10015电机</div>
                 </div>
+                <!-- DBW20 10009任务号 -->
+                <div class="task-no-box" data-x="220" data-y="670">
+                  <div class="task-no-label">10009</div>
+                  <div class="task-no-value">{{ taskNo10009 || '--' }}</div>
+                </div>
+                <!-- DBW22 10012任务号 -->
+                <div class="task-no-box" data-x="220" data-y="530">
+                  <div class="task-no-label">10012</div>
+                  <div class="task-no-value">{{ taskNo10012 || '--' }}</div>
+                </div>
+                <!-- DBW24 10013任务号 -->
+                <div class="task-no-box" data-x="420" data-y="530">
+                  <div class="task-no-label">10013</div>
+                  <div class="task-no-value">{{ taskNo10013 || '--' }}</div>
+                </div>
+                <!-- DBW26 10014任务号 -->
+                <div class="task-no-box" data-x="630" data-y="530">
+                  <div class="task-no-label">10014</div>
+                  <div class="task-no-value">{{ taskNo10014 || '--' }}</div>
+                </div>
                 <!-- 输送线流动箭头 -->
                 <div
                   v-for="(arrow, index) in conveyorArrows"
@@ -528,55 +745,133 @@
                   ></div>
                 </div>
                 <!-- 输送线数据看板：上货队列与分拣口 -->
-                <div class="marker-with-panel" data-x="720" data-y="1320">
+                <div class="marker-with-panel" data-x="550" data-y="970">
                   <div
                     class="data-panel"
                     :class="['position-top', { 'always-show': true }]"
-                    style="width: 210px"
+                    style="width: 176px"
                   >
                     <div class="data-panel-header">10009扫码数据</div>
                     <div class="data-panel-content">
                       <div class="data-panel-row">
                         <span class="data-panel-label">扫码结果：</span>
                         <span class="barcode-value">{{
-                          sampleValue || '--'
+                          palletScanCode || '--'
                         }}</span>
                       </div>
                     </div>
                   </div>
                 </div>
-                <div class="marker-with-panel" data-x="920" data-y="1130">
+                <div class="marker-with-panel" data-x="1260" data-y="950">
                   <div
                     class="data-panel"
                     :class="['position-top', { 'always-show': true }]"
-                    style="width: 210px"
+                    style="width: 176px"
                   >
-                    <div class="data-panel-header">A工位扫码数据</div>
+                    <div class="data-panel-header">
+                      <span>A工位扫码数据</span>
+                      <button
+                        type="button"
+                        class="data-panel-clear"
+                        @click="clearStationPallet('A')"
+                      >
+                        A清空码垛
+                      </button>
+                    </div>
                     <div class="data-panel-content">
                       <div class="data-panel-row">
                         <span class="data-panel-label">扫码结果：</span>
                         <span class="barcode-value">{{
-                          sampleValue || '--'
+                          stationAEmptyTrayCode || '--'
                         }}</span>
                       </div>
                     </div>
                   </div>
                 </div>
-                <div class="marker-with-panel" data-x="920" data-y="300">
+                <div class="marker-with-panel" data-x="1100" data-y="1400">
                   <div
                     class="data-panel"
                     :class="['position-top', { 'always-show': true }]"
-                    style="width: 210px"
+                    style="width: 176px"
                   >
-                    <div class="data-panel-header">B工位扫码数据</div>
+                    <div class="data-panel-header">MES贴码</div>
+                    <div class="data-panel-content">
+                      <div class="data-panel-row">
+                        <span class="data-panel-label">贴码：</span>
+                        <span class="barcode-value">{{
+                          mesLabelCode || '--'
+                        }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="marker-with-panel" data-x="1260" data-y="480">
+                  <div
+                    class="data-panel"
+                    :class="['position-top', { 'always-show': true }]"
+                    style="width: 176px"
+                  >
+                    <div class="data-panel-header">
+                      <span>B工位扫码数据</span>
+                      <button
+                        type="button"
+                        class="data-panel-clear"
+                        @click="clearStationPallet('B')"
+                      >
+                        B清空码垛
+                      </button>
+                    </div>
                     <div class="data-panel-content">
                       <div class="data-panel-row">
                         <span class="data-panel-label">扫码结果：</span>
                         <span class="barcode-value">{{
-                          sampleValue || '--'
+                          stationBEmptyTrayCode || '--'
                         }}</span>
                       </div>
                     </div>
+                  </div>
+                </div>
+                <div
+                  v-if="halfPalletAlarm.visible"
+                  class="half-pallet-alarm"
+                  data-x="1520"
+                  data-y="1000"
+                >
+                  <div class="half-pallet-alarm__title">半托数量确认</div>
+                  <div>
+                    任务号 {{ halfPalletAlarm.taskNo }}
+                    {{ halfPalletAlarm.productName || '' }}
+                  </div>
+                  <div class="half-pallet-alarm__body">
+                    <div class="half-pallet-alarm__inputs">
+                      <div class="half-pallet-alarm__qty">
+                        <span>A已有</span>
+                        <el-input-number
+                          v-model="halfPalletAlarm.quantityA"
+                          :min="0"
+                          :step="1"
+                          size="small"
+                          controls-position="right"
+                        />
+                      </div>
+                      <div class="half-pallet-alarm__qty">
+                        <span>B已有</span>
+                        <el-input-number
+                          v-model="halfPalletAlarm.quantityB"
+                          :min="0"
+                          :step="1"
+                          size="small"
+                          controls-position="right"
+                        />
+                      </div>
+                    </div>
+                    <el-button
+                      type="warning"
+                      class="half-pallet-alarm__confirm"
+                      @click="confirmHalfPalletQty"
+                    >
+                      确认
+                    </el-button>
                   </div>
                 </div>
               </div>
@@ -641,7 +936,7 @@
                 <h3>{{ selectedQueue.queueName }}</h3>
                 <div class="queue-header-actions">
                   <span class="tray-total"
-                    >包裹数量: {{ selectedQueue.trayInfo?.length || 0 }}</span
+                    >货物数量: {{ selectedQueue.trayInfo?.length || 0 }}</span
                   >
                 </div>
               </div>
@@ -665,32 +960,98 @@
                   >
                     <div class="tray-info">
                       <div class="tray-info-row">
-                        <span class="tray-name">{{ tray.name }}</span>
-                        <span
-                          class="tray-detail allocated-port"
-                          v-if="tray.allocatedPortNo"
-                          >目的地：分拣口{{ tray.allocatedPortNo }}</span
-                        >
-                        <span
-                          class="tray-detail destination-code"
-                          v-if="tray.destinationCode"
-                          >编码：{{ tray.destinationCode }}</span
+                        <span class="tray-name">{{
+                          tray.productName || '未命名货物'
+                        }}</span>
+                        <span class="tray-detail"
+                          >工位：{{ tray.station || '--' }}</span
                         >
                       </div>
                       <div class="tray-info-row">
                         <span class="tray-detail"
-                          >渠道：{{ tray.channel || '--' }}</span
+                          >箱码：{{
+                            tray.boxCode || tray.labelCode || '--'
+                          }}</span
                         >
                       </div>
                       <div class="tray-info-row">
                         <span class="tray-detail"
-                          >包装重量：{{ tray.packingWeight || '--' }}</span
+                          >订单：{{ tray.orderId || '--' }}</span
                         >
                         <span class="tray-detail"
-                          >小包数量：{{ tray.expectedQty || '--' }}</span
+                          >批次：{{ tray.batchNo || '--' }}</span
                         >
                       </div>
-                      <span class="tray-time">{{ tray.time }}</span>
+                      <div class="tray-info-row" v-if="tray.batchTaskNo">
+                        <span class="tray-detail"
+                          >作业号：{{ tray.batchTaskNo }}</span
+                        >
+                        <span class="tray-detail"
+                          >产线：{{ tray.lineCode || '--' }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row" v-if="tray.itemCode">
+                        <span class="tray-detail"
+                          >物料：{{ tray.itemCode }}</span
+                        >
+                        <span class="tray-detail"
+                          >数量：{{ tray.quantity || '--' }}
+                          {{ tray.unitCode || '' }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row" v-if="tray.sourceType">
+                        <span class="tray-detail"
+                          >来源：{{ sourceTypeLabel(tray.sourceType) }}</span
+                        >
+                        <span class="tray-detail" v-if="tray.palletCode"
+                          >托盘码：{{ tray.palletCode }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row" v-if="tray.productionDate">
+                        <span class="tray-detail"
+                          >生产日期：{{ tray.productionDate }}</span
+                        >
+                        <span class="tray-detail"
+                          >质量：{{ tray.qualityStatus || '--' }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row">
+                        <span class="tray-detail"
+                          >品种：{{ formatSpec(tray.specCode) }}</span
+                        >
+                        <span class="tray-detail"
+                          >半托：{{ tray.halfPallet === 1 ? '是' : '否' }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row">
+                        <span class="tray-detail"
+                          >规格：{{ tray.specSize || '--' }}</span
+                        >
+                        <span class="tray-detail"
+                          >重量：{{ tray.weight || '--' }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row" v-if="tray.palletStation">
+                        <span class="tray-detail"
+                          >码垛：{{ tray.palletStation }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row" v-if="tray.taskNo">
+                        <span class="tray-detail"
+                          >任务号：{{ tray.taskNo }}</span
+                        >
+                      </div>
+                      <div class="tray-info-row" v-if="tray.rejectCode">
+                        <span class="tray-detail"
+                          >去向：{{
+                            tray.rejectCode === 1 ? '正常' : '剔除'
+                          }}</span
+                        >
+                        <span class="tray-detail">{{
+                          tray.rejectReason || '--'
+                        }}</span>
+                      </div>
+                      <span class="tray-time">{{ tray.loadTime || '--' }}</span>
                     </div>
                     <div class="tray-actions">
                       <el-button
@@ -723,7 +1084,7 @@
                 </template>
                 <div v-else class="empty-state">
                   <el-icon><Box /></el-icon>
-                  <p>暂无托盘信息</p>
+                  <p>暂无货物</p>
                 </div>
               </div>
             </div>
@@ -745,20 +1106,188 @@
           <el-icon @click.stop="showTestPanel = false"><Close /></el-icon>
         </div>
         <div class="test-panel-content">
-          <!-- 添加扫码测试部分 -->
           <div class="test-section">
-            <span class="test-label">测试项:</span>
+            <span class="test-label">模拟扫码:</span>
             <div class="qrcode-test-container">
-              <div class="qrcode-input-group">
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">1009</span>
                 <el-input
-                  v-model="testInput"
+                  v-model="palletScanCode"
                   size="small"
-                  placeholder="输入测试内容"
+                  placeholder="1009条码"
+                  class="qrcode-input"
+                ></el-input>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulate1009Request"
+                >
+                  1009请求
+                </el-button>
+              </div>
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">A工位</span>
+                <el-input
+                  v-model="stationAEmptyTrayCode"
+                  size="small"
+                  placeholder="A工位条码"
                   class="qrcode-input"
                 ></el-input>
               </div>
-              <el-button type="warning" size="small" @click="runSampleTest">
-                执行测试
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">B工位</span>
+                <el-input
+                  v-model="stationBEmptyTrayCode"
+                  size="small"
+                  placeholder="B工位条码"
+                  class="qrcode-input"
+                ></el-input>
+              </div>
+            </div>
+          </div>
+          <div class="test-section">
+            <span class="test-label">模拟10012:</span>
+            <div class="qrcode-test-container">
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">任务号</span>
+                <el-input
+                  v-model="taskNo10012Input"
+                  size="small"
+                  placeholder="10012虚拟ID"
+                  class="qrcode-input"
+                ></el-input>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulate10012TaskChange"
+                >
+                  触发
+                </el-button>
+              </div>
+            </div>
+          </div>
+          <div class="test-section">
+            <span class="test-label">模拟10014:</span>
+            <div class="qrcode-test-container">
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">任务号</span>
+                <el-input
+                  v-model="taskNo10014Input"
+                  size="small"
+                  placeholder="10014虚拟ID"
+                  class="qrcode-input"
+                ></el-input>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulate10014TaskChange"
+                >
+                  触发
+                </el-button>
+              </div>
+            </div>
+          </div>
+          <div class="test-section">
+            <span class="test-label">模拟码垛:</span>
+            <div class="qrcode-test-container">
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">A数量</span>
+                <el-input
+                  v-model="stationAPalletQtyInput"
+                  size="small"
+                  :placeholder="'当前 ' + stationAPalletQty"
+                  class="qrcode-input"
+                ></el-input>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulateStationPalletQty('A')"
+                >
+                  触发
+                </el-button>
+              </div>
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">B数量</span>
+                <el-input
+                  v-model="stationBPalletQtyInput"
+                  size="small"
+                  :placeholder="'当前 ' + stationBPalletQty"
+                  class="qrcode-input"
+                ></el-input>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulateStationPalletQty('B')"
+                >
+                  触发
+                </el-button>
+              </div>
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">成功</span>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulateGrabSuccess"
+                >
+                  抓取成功
+                </el-button>
+              </div>
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">A完成</span>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulatePalletDone('A', 1)"
+                >
+                  置1
+                </el-button>
+                <el-button size="small" @click="simulatePalletDone('A', 0)">
+                  置0
+                </el-button>
+              </div>
+              <div class="scan-simulate-row">
+                <span class="scan-simulate-label">B完成</span>
+                <el-button
+                  type="warning"
+                  size="small"
+                  @click="simulatePalletDone('B', 1)"
+                >
+                  置1
+                </el-button>
+                <el-button size="small" @click="simulatePalletDone('B', 0)">
+                  置0
+                </el-button>
+              </div>
+            </div>
+          </div>
+          <div class="test-section">
+            <span class="test-label">模拟订单:</span>
+            <el-button
+              type="primary"
+              size="small"
+              @click="simulateOrderDialogVisible = true"
+            >
+              模拟订单
+            </el-button>
+          </div>
+          <div class="test-section">
+            <span class="test-label">模拟贴标箱码:</span>
+            <div class="qrcode-test-container">
+              <div class="qrcode-input-group">
+                <el-input
+                  v-model="labelBarcodeInput"
+                  size="small"
+                  placeholder="TEST-BOX 箱码，空则自动生成"
+                  class="qrcode-input"
+                ></el-input>
+              </div>
+              <el-button
+                type="primary"
+                size="small"
+                :loading="labelingGoods"
+                @click="simulateMesLabel"
+              >
+                模拟贴标
               </el-button>
             </div>
           </div>
@@ -889,6 +1418,36 @@
       </div>
     </div>
 
+    <el-dialog
+      v-model="simulateOrderDialogVisible"
+      title="模拟订单"
+      width="460px"
+      append-to-body
+    >
+      <p class="simulate-order-tip">
+        按 M02 生成一条未开始的测试订单：A、B 工位使用同一物料，新贴码箱按
+        A、B、A、B 交替分配。选择有半托时，原箱放在 A 工位，半托字为
+        10。所有业务编码均带 TEST 前缀并标记为模拟，不在正式参数中混用。
+      </p>
+      <template #footer>
+        <el-button @click="simulateOrderDialogVisible = false">取消</el-button>
+        <el-button
+          :loading="simulatingOrder"
+          @click="createSimulatedOrder(false)"
+        >
+          无半托
+        </el-button>
+        <el-button
+          type="warning"
+          :loading="simulatingOrder"
+          @click="createSimulatedOrder(true)"
+        >
+          有半托
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 半托首箱数量确认：警告面板，不盖住整屏 -->
     <!-- 订单查询对话框 -->
     <OrderQueryDialog v-model:visible="orderQueryDialogVisible" />
   </div>
@@ -898,6 +1457,13 @@
 import HttpUtil from '@/utils/HttpUtil';
 import { ipcRenderer } from 'electron';
 import OrderQueryDialog from '@/components/OrderQueryDialog.vue';
+import {
+  mesProductLabel,
+  halfPalletLabel,
+  pickRandomProduct
+} from '@/utils/mesProductCatalog';
+
+const remote = require('electron').remote;
 
 // 手动点动点位地址（按1松0）与名称
 const MANUAL_JOG_ADDRS = {
@@ -932,10 +1498,19 @@ export default {
         field3: '',
         field4: ''
       },
-      sampleValue: '',
-      testInput: '',
       showTestPanel: false,
       orderQueryDialogVisible: false,
+      ordersList: [],
+      ordersLoading: false,
+      simulateOrderDialogVisible: false,
+      simulatingOrder: false,
+      labelBarcodeInput: '',
+      labelingGoods: false,
+      labelEventAfterId: '0',
+      labelEventTimer: null,
+      labelEventPolling: false,
+      labelEventPollingStopped: false,
+      mesLabelCode: '',
       // 手动操作面板
       manualDrawerVisible: false,
       manualPanelPos: { x: 0, y: 0 },
@@ -983,13 +1558,19 @@ export default {
           id: 3,
           queueName: 'B工位',
           trayInfo: []
+        },
+        {
+          id: 4,
+          queueName: '分拣区',
+          trayInfo: []
         }
       ],
       // 添加队列位置标识数据
       queueMarkers: [
-        { id: 1, name: '上货区', queueId: 1, x: 1580, y: 1680 },
-        { id: 2, name: 'A工位', queueId: 2, x: 1100, y: 800 },
-        { id: 3, name: 'B工位', queueId: 3, x: 1100, y: 390 }
+        { id: 1, name: '上货区', queueId: 1, x: 760, y: 1660 },
+        { id: 2, name: 'A工位', queueId: 2, x: 920, y: 950 },
+        { id: 3, name: 'B工位', queueId: 3, x: 920, y: 220 },
+        { id: 4, name: '分拣区', queueId: 4, x: 520, y: 400 }
       ],
       // 输送线流动箭头配置（坐标按平面图调整）
       conveyorArrows: [
@@ -1090,10 +1671,12 @@ export default {
         bit14: '0',
         bit15: '0'
       },
-      // DBW10 A工位当前码垛数量
+      // DBW10 A工位当前码垛数量，DBW12 B工位当前码垛数量
       stationAPalletQty: 0,
-      // DBW12 B工位当前码垛数量
       stationBPalletQty: 0,
+      // DBW14 A工位码垛完成，DBW16 B工位码垛完成
+      stationAPalletDone: 0,
+      stationBPalletDone: 0,
       // DBW14 A工位码垛完成呼叫AGV出垛
       stationACallAgv: 0,
       // DBW16 B工位码垛完成呼叫AGV出垛
@@ -1102,6 +1685,27 @@ export default {
       robotGrabSuccess: 0,
       // DBB30 码垛位扫码信息
       palletScanCode: '',
+      // DBW20/22/24/26 实时任务号
+      taskNo10009: 0,
+      taskNo10012: 0,
+      taskNo10012Input: '',
+      taskNo10013: 0,
+      taskNo10014: 0,
+      taskNo10014Input: '',
+      stationAPalletQtyInput: '',
+      stationBPalletQtyInput: '',
+      batchFirstArrived: {},
+      halfPalletAlarm: {
+        visible: false,
+        taskNo: 0,
+        orderId: '',
+        batchNo: '',
+        productName: '',
+        quantityA: 0,
+        quantityB: 0
+      },
+      // DBW90 10009请求任务号
+      requestTaskNo10009: 0,
       // DBB50 A工位空托盘码信息
       stationAEmptyTrayCode: '',
       // DBB70 B工位空托盘码信息
@@ -1123,10 +1727,85 @@ export default {
       return this.queues[this.selectedQueueIndex];
     }
   },
+  watch: {
+    // A工位码垛数量增加：给分拣区未剔除货物打上A标记
+    stationAPalletQty(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      const next = Number(newVal);
+      const prev = Number(oldVal);
+      if (next > prev) {
+        this.markPalletGoods('A', next - prev);
+      }
+    },
+    // B工位码垛数量增加：给分拣区未剔除货物打上B标记
+    stationBPalletQty(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      const next = Number(newVal);
+      const prev = Number(oldVal);
+      if (next > prev) {
+        this.markPalletGoods('B', next - prev);
+      }
+    },
+    // A工位码垛完成：上升沿只记日志，下降沿清空A队列
+    stationAPalletDone(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      const next = Number(newVal);
+      const prev = Number(oldVal);
+      if (prev === 0 && next !== 0) {
+        this.addLog('A工位码垛完成，打包发送给MSE');
+      }
+      if (prev !== 0 && next === 0) {
+        this.clearStationQueueAfterPalletChange('A');
+      }
+    },
+    // B工位码垛完成：上升沿只记日志，下降沿清空B队列
+    stationBPalletDone(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      const next = Number(newVal);
+      const prev = Number(oldVal);
+      if (prev === 0 && next !== 0) {
+        this.addLog('B工位码垛完成，打包发送给MSE');
+      }
+      if (prev !== 0 && next === 0) {
+        this.clearStationQueueAfterPalletChange('B');
+      }
+    },
+    // 抓取成功上升沿：已标记货物移入对应A/B队列
+    robotGrabSuccess(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      if (Number(oldVal) === 0 && Number(newVal) !== 0) {
+        this.moveMarkedGoodsToStationQueues();
+      }
+    },
+    // 10014任务号从0变为非0
+    taskNo10014(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      if (Number(oldVal) === 0 && Number(newVal) !== 0) {
+        this.handle10014Arrive(Number(newVal));
+      }
+    },
+    // 10012任务号从0变为非0
+    taskNo10012(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      if (Number(oldVal) === 0 && Number(newVal) !== 0) {
+        this.handle10012Arrive(Number(newVal));
+      }
+    },
+    // 10009请求任务号上升沿
+    requestTaskNo10009(newVal, oldVal) {
+      if (!this.isDataReady) return;
+      if (Number(oldVal) === 0 && Number(newVal) !== 0) {
+        this.handle10009ScanRequest();
+      }
+    }
+  },
   mounted() {
     this.$nextTick(() => this.placeManualPanel());
     this.initializeMarkers();
-    this.loadQueueInfoFromDatabase();
+    Promise.all([
+      this.loadQueueInfoFromDatabase(),
+      this.refreshOrders()
+    ]).finally(() => this.startLabelEventPolling());
     // 数据加载完成后创建监听（上货区、A工位、B工位）
     this._queueWatchers = []; // 保存 watcher 取消函数
     this._queueInitDone = false; // 初始化标记，跳过首次赋值触发的watch
@@ -1145,79 +1824,85 @@ export default {
     // 保存监听器引用，以便组件销毁时移除，避免重复注册和内存泄漏
     this.receivedMsgHandler = (event, values) => {
       void event;
-      const getBit = (word, bitIndex) => ((word >> bitIndex) & 1).toString();
+      // const getBit = (word, bitIndex) => ((word >> bitIndex) & 1).toString();
 
-      // DBW0 输送线看门狗心跳
-      this.conveyorHeartbeat = Number(values.DBW0 ?? 0);
-      // DBW2 输送线当前运行状态
-      this.conveyorRunStatus = Number(values.DBW2 ?? 0);
+      // // DBW0 输送线看门狗心跳
+      // this.conveyorHeartbeat = Number(values.DBW0 ?? 0);
+      // // DBW2 输送线当前运行状态
+      // this.conveyorRunStatus = Number(values.DBW2 ?? 0);
 
-      // DBW4 区域报警 BIT 0~7
-      let word4 = this.convertToWord(values.DBW4 ?? 0);
-      this.areaAlarm.bit0 = getBit(word4, 8);
-      this.areaAlarm.bit1 = getBit(word4, 9);
-      this.areaAlarm.bit2 = getBit(word4, 10);
-      this.areaAlarm.bit3 = getBit(word4, 11);
-      this.areaAlarm.bit4 = getBit(word4, 12);
-      this.areaAlarm.bit5 = getBit(word4, 13);
-      this.areaAlarm.bit6 = getBit(word4, 14);
-      this.areaAlarm.bit7 = getBit(word4, 15);
+      // // DBW4 区域报警 BIT 0~7
+      // let word4 = this.convertToWord(values.DBW4 ?? 0);
+      // this.areaAlarm.bit0 = getBit(word4, 8);
+      // this.areaAlarm.bit1 = getBit(word4, 9);
+      // this.areaAlarm.bit2 = getBit(word4, 10);
+      // this.areaAlarm.bit3 = getBit(word4, 11);
+      // this.areaAlarm.bit4 = getBit(word4, 12);
+      // this.areaAlarm.bit5 = getBit(word4, 13);
+      // this.areaAlarm.bit6 = getBit(word4, 14);
+      // this.areaAlarm.bit7 = getBit(word4, 15);
 
-      // DBW6 对接输入信号 BIT 0~15
-      let word6 = this.convertToWord(values.DBW6 ?? 0);
-      this.photoelectricSignal.bit0 = getBit(word6, 8);
-      this.photoelectricSignal.bit1 = getBit(word6, 9);
-      this.photoelectricSignal.bit2 = getBit(word6, 10);
-      this.photoelectricSignal.bit3 = getBit(word6, 11);
-      this.photoelectricSignal.bit4 = getBit(word6, 12);
-      this.photoelectricSignal.bit5 = getBit(word6, 13);
-      this.photoelectricSignal.bit6 = getBit(word6, 14);
-      this.photoelectricSignal.bit7 = getBit(word6, 15);
-      this.photoelectricSignal.bit8 = getBit(word6, 0);
-      this.photoelectricSignal.bit9 = getBit(word6, 1);
-      this.photoelectricSignal.bit10 = getBit(word6, 2);
-      this.photoelectricSignal.bit11 = getBit(word6, 3);
-      this.photoelectricSignal.bit12 = getBit(word6, 4);
-      this.photoelectricSignal.bit13 = getBit(word6, 5);
-      this.photoelectricSignal.bit14 = getBit(word6, 6);
-      this.photoelectricSignal.bit15 = getBit(word6, 7);
+      // // DBW6 对接输入信号 BIT 0~15
+      // let word6 = this.convertToWord(values.DBW6 ?? 0);
+      // this.photoelectricSignal.bit0 = getBit(word6, 8);
+      // this.photoelectricSignal.bit1 = getBit(word6, 9);
+      // this.photoelectricSignal.bit2 = getBit(word6, 10);
+      // this.photoelectricSignal.bit3 = getBit(word6, 11);
+      // this.photoelectricSignal.bit4 = getBit(word6, 12);
+      // this.photoelectricSignal.bit5 = getBit(word6, 13);
+      // this.photoelectricSignal.bit6 = getBit(word6, 14);
+      // this.photoelectricSignal.bit7 = getBit(word6, 15);
+      // this.photoelectricSignal.bit8 = getBit(word6, 0);
+      // this.photoelectricSignal.bit9 = getBit(word6, 1);
+      // this.photoelectricSignal.bit10 = getBit(word6, 2);
+      // this.photoelectricSignal.bit11 = getBit(word6, 3);
+      // this.photoelectricSignal.bit12 = getBit(word6, 4);
+      // this.photoelectricSignal.bit13 = getBit(word6, 5);
+      // this.photoelectricSignal.bit14 = getBit(word6, 6);
+      // this.photoelectricSignal.bit15 = getBit(word6, 7);
 
-      // DBW8 电机运行信号 BIT 0~15
-      let word8 = this.convertToWord(values.DBW8 ?? 0);
-      this.motorRunning.bit0 = getBit(word8, 8);
-      this.motorRunning.bit1 = getBit(word8, 9);
-      this.motorRunning.bit2 = getBit(word8, 10);
-      this.motorRunning.bit3 = getBit(word8, 11);
-      this.motorRunning.bit4 = getBit(word8, 12);
-      this.motorRunning.bit5 = getBit(word8, 13);
-      this.motorRunning.bit6 = getBit(word8, 14);
-      this.motorRunning.bit7 = getBit(word8, 15);
-      this.motorRunning.bit8 = getBit(word8, 0);
-      this.motorRunning.bit9 = getBit(word8, 1);
-      this.motorRunning.bit10 = getBit(word8, 2);
-      this.motorRunning.bit11 = getBit(word8, 3);
-      this.motorRunning.bit12 = getBit(word8, 4);
-      this.motorRunning.bit13 = getBit(word8, 5);
-      this.motorRunning.bit14 = getBit(word8, 6);
-      this.motorRunning.bit15 = getBit(word8, 7);
+      // // DBW8 电机运行信号 BIT 0~15
+      // let word8 = this.convertToWord(values.DBW8 ?? 0);
+      // this.motorRunning.bit0 = getBit(word8, 8);
+      // this.motorRunning.bit1 = getBit(word8, 9);
+      // this.motorRunning.bit2 = getBit(word8, 10);
+      // this.motorRunning.bit3 = getBit(word8, 11);
+      // this.motorRunning.bit4 = getBit(word8, 12);
+      // this.motorRunning.bit5 = getBit(word8, 13);
+      // this.motorRunning.bit6 = getBit(word8, 14);
+      // this.motorRunning.bit7 = getBit(word8, 15);
+      // this.motorRunning.bit8 = getBit(word8, 0);
+      // this.motorRunning.bit9 = getBit(word8, 1);
+      // this.motorRunning.bit10 = getBit(word8, 2);
+      // this.motorRunning.bit11 = getBit(word8, 3);
+      // this.motorRunning.bit12 = getBit(word8, 4);
+      // this.motorRunning.bit13 = getBit(word8, 5);
+      // this.motorRunning.bit14 = getBit(word8, 6);
+      // this.motorRunning.bit15 = getBit(word8, 7);
 
-      // DBW10 A工位当前码垛数量
-      this.stationAPalletQty = Number(values.DBW10 ?? 0);
-      // DBW12 B工位当前码垛数量
-      this.stationBPalletQty = Number(values.DBW12 ?? 0);
-      // DBW14 A工位码垛完成呼叫AGV出垛
-      this.stationACallAgv = Number(values.DBW14 ?? 0);
-      // DBW16 B工位码垛完成呼叫AGV出垛
-      this.stationBCallAgv = Number(values.DBW16 ?? 0);
-      // DBW18 机器人抓取成功
-      this.robotGrabSuccess = Number(values.DBW18 ?? 0);
+      // // DBW10 A工位当前码垛数量
+      // this.stationAPalletQty = Number(values.DBW10 ?? 0);
+      // // DBW12 B工位当前码垛数量
+      // this.stationBPalletQty = Number(values.DBW12 ?? 0);
+      // // DBW14 A工位码垛完成
+      // this.stationAPalletDone = Number(values.DBW14 ?? 0);
+      // // DBW16 B工位码垛完成
+      // this.stationBPalletDone = Number(values.DBW16 ?? 0);
+      // // DBW18 机器人抓取成功
+      // this.robotGrabSuccess = Number(values.DBW18 ?? 0);
 
-      // DBB30 码垛位扫码信息
-      this.palletScanCode = values.DBB30 ?? '';
-      // DBB50 A工位空托盘码信息
-      this.stationAEmptyTrayCode = values.DBB50 ?? '';
-      // DBB70 B工位空托盘码信息
-      this.stationBEmptyTrayCode = values.DBB70 ?? '';
+      // // DBB30 10009扫码
+      // this.palletScanCode = values.DBB30 ?? '';
+      // // DBW20-26 四段任务号
+      // this.taskNo10009 = Number(values.DBW20 ?? 0);
+      // this.taskNo10012 = Number(values.DBW22 ?? 0);
+      // this.taskNo10013 = Number(values.DBW24 ?? 0);
+      // this.taskNo10014 = Number(values.DBW26 ?? 0);
+      // // DBW90 10009请求任务号
+      // this.requestTaskNo10009 = Number(values.DBW90 ?? 0);
+      // // DBB50 A工位空托盘码，DBB70 B工位空托盘码
+      // this.stationAEmptyTrayCode = values.DBB50 ?? '';
+      // this.stationBEmptyTrayCode = values.DBB70 ?? '';
     };
     ipcRenderer.on('receivedMsg', this.receivedMsgHandler);
     // 给PLC数据加载时间
@@ -1232,9 +1917,148 @@ export default {
       const queue = this.queues.find((item) => item.id === queueId);
       return queue?.trayInfo?.length || 0;
     },
-    runSampleTest() {
-      const text = (this.testInput || '').trim() || '空';
-      this.addLog(`测试项：${text}`);
+    getStationPalletQty(queueId) {
+      if (queueId === 2) return this.stationAPalletQty;
+      if (queueId === 3) return this.stationBPalletQty;
+      return 0;
+    },
+    clearStationPallet(station) {
+      const addr = station === 'A' ? 'W_DBW20' : 'W_DBW22';
+      this.$confirm(`确定要${station}清空码垛吗？`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      })
+        .then(() => {
+          this.pulseWriteToPLC(addr, 1, 2000);
+          this.addLog(`${station}工位尾箱清码垛，${addr}=1 持续 2 秒`);
+        })
+        .catch(() => {});
+    },
+    markPalletGoods(station, count) {
+      const queue = this.queues.find((item) => item.id === 4);
+      const trays =
+        queue && Array.isArray(queue.trayInfo) ? queue.trayInfo : [];
+      let left = count;
+      trays.forEach((tray) => {
+        if (left <= 0 || tray.rejectCode === 2 || tray.palletStation) return;
+        tray.palletStation = station;
+        left -= 1;
+      });
+      const marked = count - left;
+      this.addLog(
+        `${station}工位码垛数量增加 ${count}，分拣区标记 ${marked} 件为${station}`
+      );
+      this.refreshQueueView(4);
+    },
+    moveMarkedGoodsToStationQueues() {
+      const sortQueue = this.queues.find((item) => item.id === 4);
+      const trays =
+        sortQueue && Array.isArray(sortQueue.trayInfo)
+          ? sortQueue.trayInfo
+          : [];
+      const marked = trays.filter(
+        (tray) => tray.palletStation === 'A' || tray.palletStation === 'B'
+      );
+      if (!marked.length) {
+        this.addLog('抓取成功，分拣区没有已标记货物');
+        return;
+      }
+      sortQueue.trayInfo = trays.filter(
+        (tray) => tray.palletStation !== 'A' && tray.palletStation !== 'B'
+      );
+      marked.forEach((tray) => {
+        const queueId = tray.palletStation === 'A' ? 2 : 3;
+        const target = this.queues.find((item) => item.id === queueId);
+        if (!target) return;
+        if (!Array.isArray(target.trayInfo)) target.trayInfo = [];
+        target.trayInfo.push(tray);
+      });
+      this.addLog(`抓取成功，${marked.length} 件货物已移入对应A/B队列`);
+      this.refreshQueueView();
+    },
+    clearStationQueueAfterPalletChange(station) {
+      const queueId = station === 'A' ? 2 : 3;
+      const queue = this.queues.find((item) => item.id === queueId);
+      if (!queue || !Array.isArray(queue.trayInfo) || !queue.trayInfo.length) {
+        return;
+      }
+      queue.trayInfo = [];
+      this.addLog(`${station}工位码垛更换空托盘完成`);
+      this.refreshQueueView(queueId);
+    },
+    refreshQueueView(queueId) {
+      const selected = this.queues[this.selectedQueueIndex];
+      if (!selected) return;
+      if (queueId == null || selected.id === queueId) {
+        this.showTrays(this.selectedQueueIndex);
+      }
+    },
+    simulate10012TaskChange() {
+      const raw = String(this.taskNo10012Input || '').trim();
+      const taskNo = Number(raw);
+      if (!raw || Number.isNaN(taskNo)) {
+        this.$message.warning('请输入10012虚拟ID');
+        return;
+      }
+      const prev = Number(this.taskNo10012 || 0);
+      this.taskNo10012 = taskNo;
+      this.addLog(`模拟10012虚拟ID变化：${prev} -> ${taskNo}`);
+    },
+    simulate10014TaskChange() {
+      const raw = String(this.taskNo10014Input || '').trim();
+      const taskNo = Number(raw);
+      if (!raw || Number.isNaN(taskNo)) {
+        this.$message.warning('请输入10014虚拟ID');
+        return;
+      }
+      const prev = Number(this.taskNo10014 || 0);
+      this.taskNo10014 = taskNo;
+      this.addLog(`模拟10014虚拟ID变化：${prev} -> ${taskNo}`);
+    },
+    simulateStationPalletQty(station) {
+      const inputKey =
+        station === 'A' ? 'stationAPalletQtyInput' : 'stationBPalletQtyInput';
+      const field = station === 'A' ? 'stationAPalletQty' : 'stationBPalletQty';
+      const raw = String(this[inputKey] || '').trim();
+      const qty = Number(raw);
+      if (!raw || Number.isNaN(qty)) {
+        this.$message.warning(`请输入${station}工位码垛数量`);
+        return;
+      }
+      const prev = Number(this[field] || 0);
+      this[field] = qty;
+      this.addLog(`模拟${station}工位码垛数量：${prev} -> ${qty}`);
+    },
+    simulateGrabSuccess() {
+      this.addLog('模拟机器人抓取成功');
+      this.robotGrabSuccess = 0;
+      this.$nextTick(() => {
+        this.robotGrabSuccess = 1;
+      });
+    },
+    simulatePalletDone(station, value) {
+      const field =
+        station === 'A' ? 'stationAPalletDone' : 'stationBPalletDone';
+      const prev = Number(this[field] || 0);
+      const next = Number(value);
+      if (prev === next) {
+        this.$message.warning(`${station}工位码垛完成当前已是${next}`);
+        return;
+      }
+      this[field] = next;
+      this.addLog(`模拟${station}工位码垛完成：${prev} -> ${next}`);
+    },
+    simulate1009Request() {
+      const code = String(this.palletScanCode || '')
+        .replace(/\0/g, '')
+        .trim();
+      this.palletScanCode = code;
+      this.addLog(`模拟1009请求任务号：${code || '空'}`);
+      this.requestTaskNo10009 = 0;
+      this.$nextTick(() => {
+        this.requestTaskNo10009 = 1;
+      });
     },
     changeQueueExpanded() {
       this.isQueueExpanded = !this.isQueueExpanded;
@@ -1247,10 +2071,487 @@ export default {
     showOrderQueryDialog() {
       this.orderQueryDialogVisible = true;
     },
+    formatSpec(code) {
+      return mesProductLabel(code);
+    },
+    formatHalfPallet(code) {
+      return halfPalletLabel(code);
+    },
+    sourceTypeLabel(sourceType) {
+      const labels = {
+        LEGACY: '旧订单',
+        ORIGINAL: '半托原箱',
+        NEW: '新贴码箱'
+      };
+      return labels[sourceType] || sourceType || '--';
+    },
+    getOrderStatusText(status) {
+      if (status === 1) return '执行中';
+      if (status === 2) return '已完成';
+      return '未开始';
+    },
+    getLoginUser() {
+      try {
+        return remote.getGlobal('sharedObject').userInfo || {};
+      } catch (e) {
+        return {};
+      }
+    },
+    generateOrderTimeStamp() {
+      const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, '0');
+      return (
+        `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(
+          now.getUTCDate()
+        )}` +
+        `${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(
+          now.getUTCSeconds()
+        )}`
+      );
+    },
+    formatBeijingDate() {
+      const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(
+        now.getUTCDate()
+      )}`;
+    },
+    formatBeijingDateTime() {
+      const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(
+        now.getUTCDate()
+      )} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(
+        now.getUTCSeconds()
+      )}`;
+    },
+    async refreshOrders() {
+      this.ordersLoading = true;
+      try {
+        const res = await HttpUtil.post('/mes_order/queryOrderList', {});
+        if (res && res.code === '200') {
+          this.ordersList = res.data || [];
+        } else {
+          this.$message.error((res && res.message) || '查询订单失败');
+        }
+      } catch (error) {
+        this.$message.error('查询订单失败');
+      } finally {
+        this.ordersLoading = false;
+      }
+    },
+    // 规格和半托保持写入，不在 2 秒后从写入数组移除
+    holdWriteToPLC(addr, value) {
+      if (this._plcPulseTimers && this._plcPulseTimers[addr]) {
+        clearTimeout(this._plcPulseTimers[addr]);
+        this._plcPulseTimers[addr] = null;
+      }
+      ipcRenderer.send('writeSingleValueToPLC', addr, Number(value));
+    },
+    async executeOrder(order) {
+      const running = this.ordersList.find((item) => item.orderStatus === 1);
+      if (running && String(running.id) !== String(order.id)) {
+        this.$message.warning('当前已有订单正在执行，请先完成或取消当前订单');
+        return;
+      }
+      try {
+        await this.$confirm(
+          `确认执行订单 ${order.orderId}？将下发 A 品种 ${order.stationASpec}、B 品种 ${order.stationBSpec}、半托 ${order.halfPalletCode}。`,
+          '执行订单',
+          { type: 'warning' }
+        );
+      } catch (error) {
+        return;
+      }
+      order.isLoading = true;
+      const user = this.getLoginUser();
+      try {
+        const res = await HttpUtil.post('/mes_order/executeOrder', {
+          id: order.id,
+          executorName: user.userName || '',
+          executorCode: user.userCode || ''
+        });
+        if (res && res.code === '200' && res.data) {
+          const data = res.data;
+          this.holdWriteToPLC('W_DBW8', data.stationASpec);
+          this.holdWriteToPLC('W_DBW10', data.stationBSpec);
+          this.holdWriteToPLC('W_DBW40', data.halfPalletCode);
+          this.addLog(
+            `订单 ${order.orderId} 开始执行，A工位品种 ${data.stationASpec} 写入 DB1001.DBW8，B工位品种 ${data.stationBSpec} 写入 DB1001.DBW10，半托 ${data.halfPalletCode} 写入 DB1001.DBW40`
+          );
+          this.$message.success('订单已开始执行');
+          this.refreshOrders();
+        } else {
+          this.$message.error((res && res.message) || '执行订单失败');
+        }
+      } catch (error) {
+        this.$message.error('执行订单失败');
+      } finally {
+        order.isLoading = false;
+      }
+    },
+    async finishOrder(order) {
+      try {
+        await this.$confirm('确认完成该订单吗？完成后半托字写 0。', '提示', {
+          type: 'warning'
+        });
+      } catch (error) {
+        return;
+      }
+      order.isLoading = true;
+      const user = this.getLoginUser();
+      try {
+        const res = await HttpUtil.post('/mes_order/update', {
+          id: order.id,
+          orderStatus: 2,
+          finisherName: user.userName || '',
+          finisherCode: user.userCode || ''
+        });
+        if (res && res.code === '200') {
+          this.holdWriteToPLC('W_DBW40', 0);
+          this.addLog(`订单 ${order.orderId} 已完成，DB1001.DBW40 写 0`);
+          this.$message.success('订单已完成');
+          this.refreshOrders();
+        } else {
+          this.$message.error((res && res.message) || '完成订单失败');
+        }
+      } catch (error) {
+        this.$message.error('完成订单失败');
+      } finally {
+        order.isLoading = false;
+      }
+    },
+    async cancelOrder(order) {
+      try {
+        await this.$confirm(
+          '确认取消该订单的执行吗？取消后半托字写 0。',
+          '提示',
+          { type: 'warning' }
+        );
+      } catch (error) {
+        return;
+      }
+      order.isLoading = true;
+      try {
+        const res = await HttpUtil.post('/mes_order/update', {
+          id: order.id,
+          orderStatus: 0
+        });
+        if (res && res.code === '200') {
+          this.holdWriteToPLC('W_DBW40', 0);
+          order.orderStatus = 0;
+          order.loadedQuantity = 0;
+          if (order.goodsList) {
+            order.goodsList.forEach((goods) => {
+              goods.labelCode = '';
+              goods.loadStatus = 0;
+              goods.loadTime = null;
+            });
+          }
+          if (order.orderId) {
+            const next = { ...this.batchFirstArrived };
+            delete next[order.orderId];
+            this.batchFirstArrived = next;
+          }
+          this.addLog(
+            `订单 ${order.orderId} 已取消执行，状态恢复为未开始，已上货数量清零`
+          );
+          this.$message.success('订单已恢复为未开始');
+          this.refreshOrders();
+        } else {
+          this.$message.error((res && res.message) || '取消订单失败');
+        }
+      } catch (error) {
+        this.$message.error('取消订单失败');
+      } finally {
+        order.isLoading = false;
+      }
+    },
+    async deleteOrder(order) {
+      try {
+        await this.$confirm('确认要删除该订单吗？删除后无法恢复。', '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        });
+      } catch (error) {
+        return;
+      }
+      order.isDeleting = true;
+      try {
+        const res = await HttpUtil.post('/mes_order/update', {
+          id: order.id,
+          invalidFlag: 1
+        });
+        if (res && res.code === '200') {
+          this.$message.success('订单删除成功');
+          this.addLog(`订单 ${order.orderId} 已删除`);
+          this.refreshOrders();
+        } else {
+          this.$message.error((res && res.message) || '删除订单失败');
+        }
+      } catch (error) {
+        this.$message.error('删除订单失败');
+      } finally {
+        order.isDeleting = false;
+      }
+    },
+    async createSimulatedOrder(withHalfPallet) {
+      if (this.simulatingOrder) return;
+      this.simulatingOrder = true;
+      const product = pickRandomProduct();
+      const stamp = this.generateOrderTimeStamp();
+      const rand = String(Math.floor(Math.random() * 900) + 100);
+      const itemCode = `TEST-ITEM-${String(product.specCode).padStart(2, '0')}`;
+      const productionDate = this.formatBeijingDate();
+      const sizeParts = String(product.specSize || '').split('*');
+      // 模拟业务编码统一保留 TEST 前缀，后端据此标记 simulationFlag。
+      const payload = {
+        requestId: `TEST-M02-${stamp}${rand}`,
+        batchTaskNo: `TEST-BT-${stamp}${rand}`,
+        lineCode: 'TEST-LINE-AB',
+        itemCode,
+        batchNo: `TEST-BATCH-${productionDate}-${stamp}${rand}`,
+        productionDate,
+        productionLotNo: `TEST-LOT-${stamp}${rand}`,
+        qualityStatus: 'TEST-QUALITY',
+        material: {
+          itemName: `TEST-${product.productName}`,
+          lengthMm: Number.parseFloat(sizeParts[0]),
+          widthMm: Number.parseFloat(sizeParts[1]),
+          heightMm: Number.parseFloat(sizeParts[2]),
+          boxWeightKg: Number.parseFloat(product.weight),
+          stackLayers: Number.parseInt(product.layerCount, 10),
+          quantityPerBox: 10,
+          unitCode: 'TEST-PCS'
+        },
+        partialPallet: null
+      };
+      if (withHalfPallet) {
+        const boxCode = `TEST-BOX-${stamp}-${rand}`;
+        payload.partialPallet = {
+          palletCode: `TEST-PALLET-${stamp}${rand}`,
+          boxes: [
+            {
+              boxCode,
+              itemCode,
+              batchNo: payload.batchNo,
+              productionDate,
+              productionLotNo: payload.productionLotNo,
+              qualityStatus: payload.qualityStatus,
+              quantity: payload.material.quantityPerBox,
+              unitCode: payload.material.unitCode
+            }
+          ]
+        };
+      }
+      try {
+        const res = await HttpUtil.post('/api/palletizing/batches', payload);
+        if (res && res.code === 0) {
+          this.$message.success('模拟 M02 订单已生成');
+          this.addLog(
+            `模拟订单 ${payload.batchTaskNo} 已生成，A/B品种 ${
+              product.specCode
+            }，半托 ${halfPalletLabel(
+              withHalfPallet ? 10 : 0
+            )}，所有参数均为 TEST 模拟数据`
+          );
+          this.simulateOrderDialogVisible = false;
+          this.refreshOrders();
+        } else {
+          this.$message.error((res && res.message) || '生成订单失败');
+        }
+      } catch (error) {
+        this.$message.error('生成订单失败');
+      } finally {
+        this.simulatingOrder = false;
+      }
+    },
+    async simulateMesLabel() {
+      if (this.labelingGoods) return;
+      const runningOrder = this.ordersList.find(
+        (item) => item.orderStatus === 1
+      );
+      if (!runningOrder || runningOrder.orderSource !== 'M02') {
+        this.addLog('贴标失败：当前没有执行中的 M02 订单', 'alarm');
+        this.$message.warning('当前没有执行中的 M02 订单，无法模拟贴标');
+        return;
+      }
+      let code = (this.labelBarcodeInput || '').trim();
+      if (code && !code.startsWith('TEST-')) {
+        code = `TEST-${code}`;
+      }
+      if (!code) {
+        const rand = String(Math.floor(Math.random() * 900) + 100);
+        code = `TEST-BOX-${this.generateOrderTimeStamp()}-${rand}`;
+      }
+      const payload = {
+        requestId: `TEST-LABEL-${this.generateOrderTimeStamp()}-${String(
+          Math.floor(Math.random() * 900) + 100
+        )}`,
+        batchTaskNo: runningOrder.batchTaskNo,
+        boxCode: code,
+        completedAt: this.formatBeijingDateTime()
+      };
+      this.labelingGoods = true;
+      try {
+        const res = await HttpUtil.post('/mes_order/receiveLabel', payload);
+        if (!(res && res.code === '200' && res.data)) {
+          this.$message.error((res && res.message) || '贴标上货失败');
+          this.addLog(`贴标失败：${(res && res.message) || '请重试'}`, 'alarm');
+          return;
+        }
+        this.applyMesLabelEvent(res.data);
+        this.labelBarcodeInput = '';
+        this.$message.success('模拟贴标成功，箱码已进入上货区');
+        await this.refreshOrders();
+      } catch (error) {
+        this.$message.error('贴标上货失败');
+        this.addLog('贴标上货失败', 'alarm');
+      } finally {
+        this.labelingGoods = false;
+      }
+    },
+    startLabelEventPolling() {
+      if (this.labelEventPollingStopped || this.labelEventTimer) return;
+      // TCP 由 Java 服务端维护，渲染进程按字符串游标增量补取，避免雪花 ID 精度丢失。
+      try {
+        const savedCursor = localStorage.getItem('mes-label-event-after-id');
+        this.labelEventAfterId = /^\d+$/.test(savedCursor || '')
+          ? savedCursor
+          : '0';
+      } catch (error) {
+        this.labelEventAfterId = '0';
+      }
+      this.pollLabelEvents();
+      this.labelEventTimer = setInterval(() => this.pollLabelEvents(), 1000);
+    },
+    async pollLabelEvents() {
+      if (this.labelEventPollingStopped || this.labelEventPolling) return;
+      this.labelEventPolling = true;
+      try {
+        const res = await HttpUtil.post('/mes_order/queryLabelEvents', {
+          afterId: String(this.labelEventAfterId || '0'),
+          limit: 200
+        });
+        if (!(res && res.code === '200' && Array.isArray(res.data))) {
+          return;
+        }
+        let enqueued = false;
+        for (const event of res.data) {
+          const result = this.applyMesLabelEvent(event);
+          if (result === 'deferred') {
+            await this.refreshOrders();
+            break;
+          }
+          if (result === 'applied') {
+            enqueued = true;
+          }
+          this.labelEventAfterId = String(event.eventId);
+          try {
+            localStorage.setItem(
+              'mes-label-event-after-id',
+              this.labelEventAfterId
+            );
+          } catch (error) {
+            console.warn('保存贴码事件游标失败:', error);
+          }
+        }
+        if (enqueued) {
+          await this.refreshOrders();
+        }
+      } catch (error) {
+        console.warn('轮询贴码事件失败:', error);
+      } finally {
+        this.labelEventPolling = false;
+      }
+    },
+    applyMesLabelEvent(event) {
+      if (!event || event.sourceType !== 'NEW') return 'processed';
+      // 模拟贴码响应与轮询可能携带同一事件，按 eventId 防止删除卡片后被重新入队。
+      if (!this._handledLabelEventIds) {
+        this._handledLabelEventIds = new Set();
+      }
+      const eventId = String(event.eventId || '');
+      if (eventId && this._handledLabelEventIds.has(eventId))
+        return 'processed';
+      if (Number(event.orderStatus) !== 1) return 'processed';
+      const runningOrder = this.ordersList.find(
+        (item) => item.orderStatus === 1 && item.orderSource === 'M02'
+      );
+      if (!runningOrder) return 'deferred';
+      if (
+        String(event.orderDbId || '') !== String(runningOrder.id || '') ||
+        String(event.batchTaskNo || '') !==
+          String(runningOrder.batchTaskNo || '')
+      ) {
+        return 'deferred';
+      }
+      const goodsId = String(event.goodsId || '');
+      const exists = this.queues.some((queue) =>
+        (queue.trayInfo || []).some(
+          (tray) => goodsId && String(tray.goodsId || '') === goodsId
+        )
+      );
+      if (exists) return 'processed';
+      const loadQueue = this.queues.find((item) => item.id === 1);
+      if (!loadQueue) return 'deferred';
+      if (!Array.isArray(loadQueue.trayInfo)) loadQueue.trayInfo = [];
+      const boxCode = String(event.boxCode || '');
+      if (eventId) this._handledLabelEventIds.add(eventId);
+      loadQueue.trayInfo.push({
+        eventId: String(event.eventId || ''),
+        boxCode,
+        labelCode: boxCode,
+        barcode: boxCode,
+        trayCode: boxCode,
+        packageNo: boxCode,
+        goodsId,
+        orderDbId: String(event.orderDbId || ''),
+        orderId: event.orderId || '',
+        batchTaskNo: event.batchTaskNo || '',
+        lineCode: event.lineCode || '',
+        itemCode: event.itemCode || '',
+        batchNo: event.batchNo || '',
+        productionDate: event.productionDate || '',
+        productionLotNo: event.productionLotNo || '',
+        qualityStatus: event.qualityStatus || '',
+        quantity: event.quantity,
+        unitCode: event.unitCode || '',
+        sourceType: event.sourceType,
+        productName: event.productName || '',
+        specCode: event.specCode,
+        specSize: event.specSize || '',
+        weight: event.weight || '',
+        usageType: event.usageType || '',
+        layerCount: event.layerCount || '',
+        remark: event.remark || '',
+        station: event.station || '',
+        halfPallet: event.halfPallet,
+        palletCode: event.palletCode || '',
+        loadTime: event.loadTime || event.completedAt || '',
+        trayTime: event.loadTime || event.completedAt || '',
+        sequenceNumber: String(loadQueue.trayInfo.length + 1)
+      });
+      this.sampleInfo = {
+        field1: event.orderId || '--',
+        field2: event.productName || '--',
+        field3: boxCode,
+        field4: event.weight || '--'
+      };
+      this.mesLabelCode = boxCode;
+      if (this.selectedQueueIndex === 0) {
+        this.showTrays(0);
+      }
+      this.addLog(
+        `M03贴码入队：订单 ${event.orderId}，箱码 ${boxCode}，工位 ${event.station}`
+      );
+      return 'applied';
+    },
     // 脉冲写：先下发值，2秒后取消该点位写入（从写入数组移除）。
     // 点动（按1松0）走 writeStrArr 保持写，其余命令不常驻写入数组，
     // 避免 WCS 启动时用初值覆盖 PLC 侧已有指令
-    pulseWriteToPLC(addr, value) {
+    pulseWriteToPLC(addr, value, holdMs = 2000) {
       if (!this._plcPulseTimers) this._plcPulseTimers = {};
       if (this._plcPulseTimers[addr]) {
         clearTimeout(this._plcPulseTimers[addr]);
@@ -1259,7 +2560,266 @@ export default {
       this._plcPulseTimers[addr] = setTimeout(() => {
         ipcRenderer.send('cancelWriteToPLC', addr);
         this._plcPulseTimers[addr] = null;
-      }, 2000);
+      }, holdMs);
+    },
+    nextTaskNo() {
+      if (
+        !this._taskNoSeq ||
+        this._taskNoSeq < 10000 ||
+        this._taskNoSeq > 30000
+      ) {
+        this._taskNoSeq = 10000;
+      }
+      const taskNo = this._taskNoSeq;
+      this._taskNoSeq = taskNo >= 30000 ? 10000 : taskNo + 1;
+      return taskNo;
+    },
+    trayMatchesBarcode(tray, code) {
+      const fields = [
+        tray.boxCode,
+        tray.barcode,
+        tray.labelCode,
+        tray.scanBarcode,
+        tray.packageNo,
+        tray.trayCode,
+        tray.goodsCode,
+        tray.productCode
+      ];
+      return fields.some((field) => String(field || '').trim() === code);
+    },
+    handle10009ScanRequest() {
+      const code = String(this.palletScanCode || '')
+        .replace(/\0/g, '')
+        .trim();
+      if (!code) {
+        this.addLog('10009请求任务号，扫码为空', 'alarm');
+        return;
+      }
+      const queue = this.queues.find((item) => item.id === 1);
+      const trays =
+        queue && Array.isArray(queue.trayInfo) ? queue.trayInfo : [];
+      const tray = trays.find(
+        (item) => this.trayMatchesBarcode(item, code) && !item.taskNo
+      );
+      if (!tray) {
+        this.addLog(`10009扫码 ${code} 未匹配上货队列`, 'alarm');
+        return;
+      }
+      const taskNo = this.nextTaskNo();
+      const now = new Date();
+      tray.scanBarcode = code;
+      tray.taskNo = taskNo;
+      tray.scanTime = now.toLocaleString('zh-CN', { hour12: false });
+      this.sampleInfo = {
+        field1: tray.orderId || tray.batchNo || '--',
+        field2: tray.productName || tray.goodsName || '--',
+        field3: code,
+        field4: tray.weight || tray.packingWeight || '--'
+      };
+      if (this.selectedQueueIndex === 0) {
+        this.showTrays(0);
+      }
+      this.pulseWriteToPLC('W_DBW48', taskNo, 1000);
+      this.pulseWriteToPLC('W_DBW50', 1, 1000);
+      this.addLog(
+        `10009扫码 ${code} 匹配上货队列，任务号 ${taskNo} 写入 DB1001.DBW48，允许出货 DB1001.DBW50=1，均持续 1 秒`
+      );
+    },
+    goodsMatchesRunningOrder(tray, runningOrder) {
+      if (!tray || !runningOrder) return false;
+      if (String(tray.orderId || '') !== String(runningOrder.orderId || '')) {
+        return false;
+      }
+      if (
+        tray.orderDbId &&
+        String(tray.orderDbId) !== String(runningOrder.id || '')
+      ) {
+        return false;
+      }
+      if (
+        runningOrder.orderSource === 'M02' &&
+        (!tray.boxCode ||
+          String(tray.batchTaskNo || '') !==
+            String(runningOrder.batchTaskNo || ''))
+      ) {
+        return false;
+      }
+      const spec = Number(tray.specCode);
+      if (tray.station === 'A')
+        return spec === Number(runningOrder.stationASpec);
+      if (tray.station === 'B')
+        return spec === Number(runningOrder.stationBSpec);
+      return false;
+    },
+    // 10012 任务号从 0 变为非 0：匹配订单后写 DBW46，货物从上货区移到分拣区
+    handle10012Arrive(taskNo) {
+      const loadQueue = this.queues.find((item) => item.id === 1);
+      const sortQueue = this.queues.find((item) => item.id === 4);
+      const trays =
+        loadQueue && Array.isArray(loadQueue.trayInfo)
+          ? loadQueue.trayInfo
+          : [];
+      const index = trays.findIndex(
+        (item) => Number(item.taskNo) === Number(taskNo)
+      );
+      const runningOrder = this.ordersList.find(
+        (item) => item.orderStatus === 1
+      );
+      let command = 2;
+      let reason = '任务号未匹配上货队列';
+      let tray = null;
+      if (index >= 0) {
+        tray = trays[index];
+        if (this.goodsMatchesRunningOrder(tray, runningOrder)) {
+          command = 1;
+          reason = '正常，进入码垛';
+        } else if (!runningOrder) {
+          reason = '没有执行中的订单';
+        } else if (
+          String(tray.orderId || '') !== String(runningOrder.orderId || '')
+        ) {
+          reason = '订单与当前生产不匹配';
+        } else if (
+          runningOrder.orderSource === 'M02' &&
+          String(tray.batchTaskNo || '') !==
+            String(runningOrder.batchTaskNo || '')
+        ) {
+          reason = '码垛作业与当前生产不匹配';
+        } else {
+          reason = '产品与当前生产不匹配';
+        }
+      }
+      this.pulseWriteToPLC('W_DBW46', command, 1000);
+      if (tray && sortQueue) {
+        tray.rejectCode = command;
+        tray.rejectReason = reason;
+        tray.rejectTime = new Date().toLocaleString('zh-CN', { hour12: false });
+        trays.splice(index, 1);
+        if (!Array.isArray(sortQueue.trayInfo)) sortQueue.trayInfo = [];
+        sortQueue.trayInfo.push(tray);
+        const selected = this.queues[this.selectedQueueIndex];
+        if (selected && (selected.id === 1 || selected.id === 4)) {
+          this.showTrays(this.selectedQueueIndex);
+        }
+      }
+      const resultText = command === 1 ? '正常' : '剔除';
+      this.addLog(
+        `10012任务号 ${taskNo} ${resultText}，DB1001.DBW46=${command} 持续 1 秒，${reason}`,
+        command === 1 ? 'running' : 'alarm'
+      );
+    },
+    findTrayByTaskNo(taskNo) {
+      for (let i = 0; i < this.queues.length; i += 1) {
+        const list = Array.isArray(this.queues[i].trayInfo)
+          ? this.queues[i].trayInfo
+          : [];
+        const found = list.find(
+          (item) => Number(item.taskNo) === Number(taskNo)
+        );
+        if (found) return found;
+      }
+      return null;
+    },
+    isHalfPalletOrder(tray) {
+      const runningOrder = this.ordersList.find(
+        (item) => item.orderStatus === 1
+      );
+      if (
+        !runningOrder ||
+        String(runningOrder.orderId || '') !== String(tray.orderId || '')
+      ) {
+        return false;
+      }
+      return Number(runningOrder.halfPalletCode) !== 0;
+    },
+    emptyTrayScanned(station) {
+      const raw =
+        station === 'B'
+          ? this.stationBEmptyTrayCode
+          : this.stationAEmptyTrayCode;
+      return (
+        String(raw || '')
+          .replace(/\0/g, '')
+          .trim().length > 0
+      );
+    },
+    palletAllowAddr(station) {
+      return station === 'B' ? 'W_DBW18' : 'W_DBW16';
+    },
+    palletQtyAddr(station) {
+      return station === 'B' ? 'W_DBW14' : 'W_DBW12';
+    },
+    allowPalletize(station) {
+      if (!this.emptyTrayScanned(station)) {
+        this.addLog(`${station}工位空托未扫码成功，不下发允许码垛`, 'alarm');
+        return false;
+      }
+      const addr = this.palletAllowAddr(station);
+      this.pulseWriteToPLC(addr, 1, 2000);
+      this.addLog(`${station}工位允许码垛，${addr}=1 持续 2 秒`);
+      return true;
+    },
+    handle10014Arrive(taskNo) {
+      const tray = this.findTrayByTaskNo(taskNo);
+      if (!tray) {
+        this.addLog(`10014任务号 ${taskNo} 未匹配货物`, 'alarm');
+        return;
+      }
+      const station = tray.station === 'B' ? 'B' : 'A';
+      const orderKey = String(tray.orderId || '');
+      const isFirst = !!orderKey && !this.batchFirstArrived[orderKey];
+      if (isFirst) {
+        this.batchFirstArrived = {
+          ...this.batchFirstArrived,
+          [orderKey]: true
+        };
+      }
+      if (isFirst && this.isHalfPalletOrder(tray)) {
+        if (!this.halfPalletAlarm.visible) {
+          this.pulseWriteToPLC('W_DBW16', 0, 2000);
+          this.pulseWriteToPLC('W_DBW18', 0, 2000);
+          this.holdWriteToPLC('W_DBW42', 1);
+          this.halfPalletAlarm = {
+            visible: true,
+            taskNo,
+            orderId: tray.orderId || '',
+            batchNo: tray.batchNo || '',
+            productName: tray.productName || '',
+            quantityA: 0,
+            quantityB: 0
+          };
+          this.$nextTick(() => this.updateMarkerPositions());
+        }
+        this.addLog(
+          '批次首箱半托，A、B工位不允许码垛，请在同一面板确认两个工位已有数量',
+          'alarm'
+        );
+        return;
+      }
+      this.allowPalletize(station);
+    },
+    confirmHalfPalletQty() {
+      const alarm = this.halfPalletAlarm;
+      const quantityA = Number(alarm.quantityA);
+      const quantityB = Number(alarm.quantityB);
+      if (
+        !Number.isInteger(quantityA) ||
+        quantityA < 0 ||
+        !Number.isInteger(quantityB) ||
+        quantityB < 0
+      ) {
+        this.$message.warning('请确认A、B工位已有数量');
+        return;
+      }
+      this.holdWriteToPLC('W_DBW12', quantityA);
+      this.holdWriteToPLC('W_DBW14', quantityB);
+      this.pulseWriteToPLC('W_DBW42', 0, 2000);
+      this.halfPalletAlarm = { ...alarm, visible: false };
+      this.addLog(
+        `半托已有数量已下发，A=${quantityA} 写入 DB1001.DBW12，B=${quantityB} 写入 DB1001.DBW14，已清除报警`
+      );
+      this.allowPalletize('A');
+      this.allowPalletize('B');
     },
     // 左侧操作区入口：开关手动操作面板
     toggleManualPanel() {
@@ -1506,7 +3066,7 @@ export default {
         if (!imageWrapper) return;
 
         const markers = imageWrapper.querySelectorAll(
-          '.marker, .marker-with-panel, .marker-with-button, .marker-with-flow, .queue-marker, .motor-marker, .preheating-room-marker, .analysis-status-marker'
+          '.marker, .marker-with-panel, .marker-with-button, .marker-with-flow, .queue-marker, .motor-marker, .task-no-box, .half-pallet-alarm, .preheating-room-marker, .analysis-status-marker'
         );
         const carts = imageWrapper.querySelectorAll('.cart-container');
         const wrapperRect = imageWrapper.getBoundingClientRect();
@@ -1545,6 +3105,18 @@ export default {
         });
       });
     },
+    normalizeTrayInfo(tray) {
+      // 旧队列只有 labelCode，读取时补齐正式箱码和来源字段。
+      const boxCode = String(
+        tray.boxCode || tray.labelCode || tray.barcode || ''
+      );
+      return {
+        ...tray,
+        boxCode,
+        labelCode: tray.labelCode || boxCode,
+        sourceType: tray.sourceType || 'LEGACY'
+      };
+    },
     showTrays(index) {
       if (index < 0 || index >= this.queues.length) {
         this.nowTrays = [];
@@ -1566,16 +3138,17 @@ export default {
           : [];
 
         this.nowTrays = trayInfo.map((tray, trayIndex) => {
-          const packageNo = tray.packageNo || tray.trayCode || '';
+          const normalized = this.normalizeTrayInfo(tray);
           return {
-            id: packageNo || `item-${trayIndex}`,
-            name: packageNo ? `大包 ${packageNo}` : '未知大包',
-            time: tray.trayTime || '',
-            channel: tray.channel || '',
-            packingWeight: tray.packingWeight || '',
-            expectedQty: tray.expectedQty || '',
-            allocatedPortNo: tray.allocatedPortNo || '',
-            destinationCode: tray.destinationCode || ''
+            ...normalized,
+            id: String(
+              normalized.goodsId || normalized.boxCode || `item-${trayIndex}`
+            ),
+            loadTime: normalized.loadTime || normalized.trayTime || '',
+            taskNo: normalized.taskNo || '',
+            palletStation: normalized.palletStation || '',
+            rejectCode: normalized.rejectCode || 0,
+            rejectReason: normalized.rejectReason || ''
           };
         });
       } catch (error) {
@@ -1914,7 +3487,7 @@ export default {
     },
     // 从数据库加载队列信息
     loadQueueInfoFromDatabase() {
-      HttpUtil.post('/queue_info/queryQueueList', {})
+      return HttpUtil.post('/queue_info/queryQueueList', {})
         .then((res) => {
           if (res.data && res.data.length > 0) {
             // 遍历数据库返回的队列信息
@@ -1932,7 +3505,7 @@ export default {
                     : [];
                   // 赋值给对应的队列
                   this.queues[queueIndex].trayInfo = Array.isArray(trayInfo)
-                    ? trayInfo
+                    ? trayInfo.map((tray) => this.normalizeTrayInfo(tray))
                     : [];
                   this.addLog(
                     `已加载队列${
@@ -1983,6 +3556,11 @@ export default {
     }
   },
   beforeUnmount() {
+    this.labelEventPollingStopped = true;
+    if (this.labelEventTimer) {
+      clearInterval(this.labelEventTimer);
+      this.labelEventTimer = null;
+    }
     if (this._dataReadyTimer) {
       clearTimeout(this._dataReadyTimer);
       this._dataReadyTimer = null;
@@ -2098,6 +3676,7 @@ export default {
       flex-shrink: 0;
       overflow: hidden;
       .plc-info-section,
+      .order-list-section,
       .operation-panel {
         background: var(--mp-surface);
         padding: 0;
@@ -2206,6 +3785,236 @@ export default {
               overflow: hidden;
               text-overflow: ellipsis;
               max-width: 100%;
+            }
+          }
+        }
+      }
+      /* 订单列表区域专用样式，与参考页一致 */
+      .order-list-section {
+        .section-title {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          .title-actions {
+            display: flex;
+            gap: 4px;
+            margin-left: auto;
+            .refresh-btn,
+            .add-order-btn {
+              width: 26px;
+              height: 26px;
+              border-radius: 50%;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              cursor: pointer;
+              background: rgba(255, 255, 255, 0.2);
+              color: #fff;
+              transition: background 0.2s;
+              i {
+                font-size: 14px;
+              }
+              &:hover {
+                background: rgba(255, 255, 255, 0.35);
+              }
+              &.is-loading i {
+                animation: spin 1s linear infinite;
+              }
+            }
+            .add-order-btn {
+              background: rgba(103, 194, 58, 0.4);
+              &:hover {
+                background: rgba(103, 194, 58, 0.6);
+              }
+            }
+          }
+        }
+        .scrollable-content {
+          height: 220px;
+          overflow-y: auto;
+          padding: 6px 8px;
+          display: flex;
+          flex-direction: column;
+        }
+        .order-list {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        .order-item {
+          position: relative;
+          background: #ffffff;
+          border: 1px solid var(--mp-border-light);
+          border-radius: 10px;
+          padding: 6px 10px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          cursor: pointer;
+          &.pending {
+            border-left: 3px solid #b8c9e6;
+            background: #ffffff;
+          }
+          &.running {
+            border-left: 3px solid var(--mp-accent);
+            background: #eaf2ff;
+            border-color: #c4d8f5;
+          }
+          &.complete {
+            border-left: 3px solid #85a5d6;
+            background: #f3f7fc;
+          }
+          .order-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding-bottom: 3px;
+            border-bottom: 1px dashed var(--mp-border-light);
+            .order-header-left {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              min-width: 0;
+              overflow: hidden;
+              .order-id {
+                font-weight: 700;
+                font-size: 13px;
+                color: var(--mp-accent-deep);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                background: var(--mp-accent-bg);
+                padding: 1px 8px;
+                border-radius: 4px;
+              }
+              .order-status {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                font-size: 12px;
+                color: var(--mp-text-secondary);
+                white-space: nowrap;
+                &::before {
+                  content: '';
+                  display: inline-block;
+                  width: 6px;
+                  height: 6px;
+                  border-radius: 50%;
+                  background: #c0c4cc;
+                  flex-shrink: 0;
+                }
+                &.running {
+                  color: var(--mp-accent-deep);
+                  font-weight: 600;
+                  &::before {
+                    background: var(--mp-accent);
+                    box-shadow: 0 0 0 3px rgba(67, 133, 255, 0.2);
+                  }
+                }
+                &.simulation {
+                  color: #b7791f;
+                  &::before {
+                    background: #e6a23c;
+                  }
+                }
+              }
+            }
+            .order-header-actions {
+              display: flex;
+              align-items: center;
+              gap: 6px;
+              flex-shrink: 0;
+            }
+          }
+          .order-info {
+            .info-row {
+              display: flex;
+              flex-wrap: wrap;
+              gap: 2px 12px;
+              margin-bottom: 1px;
+              font-size: 12px;
+              line-height: 16px;
+              .info-label {
+                color: var(--mp-text-secondary);
+                white-space: nowrap;
+              }
+              .info-value {
+                color: var(--mp-text);
+                font-weight: 500;
+              }
+            }
+          }
+        }
+        .order-action-btn {
+          padding: 4px 12px;
+          border: none;
+          border-radius: 6px;
+          color: #fff;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.2s;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 3px;
+          height: 26px;
+          line-height: 1;
+          &:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+          }
+          &.loading {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+          }
+          &--execute {
+            background: linear-gradient(135deg, #4385ff, #2f54eb);
+          }
+          &--complete {
+            background: linear-gradient(135deg, #67c23a, #529b2e);
+          }
+          &--edit {
+            background: linear-gradient(135deg, #e6a23c, #cf8e22);
+          }
+          &--delete {
+            background: linear-gradient(135deg, #f56c6c, #dd4a4a);
+          }
+          &--cancel {
+            background: linear-gradient(135deg, #909399, #737680);
+          }
+        }
+        .empty-state {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 30px 0;
+          color: var(--mp-text-secondary);
+          flex: 1;
+          i {
+            font-size: 36px;
+            margin-bottom: 12px;
+            color: #c0c4cc;
+          }
+          p {
+            font-size: 14px;
+            margin: 0 0 12px 0;
+          }
+          .refresh-link {
+            padding: 0;
+            font-size: 14px;
+            color: var(--mp-accent);
+            i {
+              font-size: 14px;
+              margin-right: 4px;
+              color: inherit;
+              margin-bottom: 0;
+            }
+            &:hover {
+              color: var(--mp-accent-hover);
             }
           }
         }
@@ -2698,6 +4507,31 @@ export default {
               }
               /* --- 光电点位样式结束 --- */
 
+              .task-no-box {
+                position: absolute;
+                transform: translate(-50%, -50%);
+                z-index: 3;
+                pointer-events: none;
+                min-width: 52px;
+                padding: 1px 5px 2px;
+                border-radius: 3px;
+                background: rgba(255, 255, 255, 0.94);
+                border: 1px solid var(--mp-accent-border);
+                text-align: center;
+                line-height: 1;
+                .task-no-label {
+                  color: #262626;
+                  font-size: 12px;
+                  font-weight: 600;
+                  white-space: nowrap;
+                }
+                .task-no-value {
+                  color: var(--mp-accent-deep);
+                  font-size: 13px;
+                  font-weight: 700;
+                }
+              }
+
               /* --- 新增电机点位样式 --- */
               .motor-marker {
                 position: absolute;
@@ -2789,19 +4623,35 @@ export default {
                   position: absolute;
                   background: linear-gradient(135deg, #1a3d82, #2c569e);
                   border: 1px solid rgba(67, 133, 255, 0.48);
-                  border-radius: 8px;
-                  padding: 12px;
-                  width: 170px;
+                  border-radius: 6px;
+                  padding: 6px 8px;
+                  width: 176px;
                   // box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
                   opacity: 0;
                   transition: all 0.3s ease;
                   pointer-events: none;
                   .data-panel-header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    white-space: nowrap;
                     font-size: 14px;
                     color: #ffffff;
-                    margin-bottom: 6px;
-                    padding-bottom: 6px;
+                    margin-bottom: 4px;
+                    padding-bottom: 4px;
                     border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+                    .data-panel-clear {
+                      padding: 0;
+                      border: none;
+                      background: transparent;
+                      color: rgba(255, 255, 255, 0.85);
+                      font-size: 12px;
+                      white-space: nowrap;
+                      flex-shrink: 0;
+                      text-decoration: underline;
+                      text-underline-offset: 2px;
+                      cursor: pointer;
+                    }
                   }
                   .data-panel-content {
                     font-size: 12px;
@@ -4189,6 +6039,78 @@ export default {
   border-radius: 8px;
 }
 
+.scan-simulate-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scan-simulate-label {
+  width: 36px;
+  flex-shrink: 0;
+  color: #7eb8ff;
+  font-size: 12px;
+}
+
+.half-pallet-alarm {
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #e6a23c;
+  border-radius: 4px;
+  color: #303133;
+  font-size: 13px;
+  line-height: 1.5;
+  transform: translate(0, -50%);
+  pointer-events: auto;
+}
+
+.half-pallet-alarm__title {
+  font-weight: 600;
+  color: #e6a23c;
+  margin-bottom: 4px;
+}
+
+.half-pallet-alarm__body {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.half-pallet-alarm__qty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.half-pallet-alarm__qty + .half-pallet-alarm__qty {
+  margin-top: 6px;
+}
+
+.half-pallet-alarm__qty span {
+  width: 36px;
+  flex-shrink: 0;
+}
+
+.half-pallet-alarm__qty :deep(.el-input-number) {
+  width: 110px;
+}
+
+.half-pallet-alarm__confirm {
+  align-self: stretch;
+  height: auto;
+  margin-left: 0;
+  padding: 0 14px;
+  font-size: 16px;
+}
+
+.scan-simulate-row .qrcode-input {
+  flex: 1;
+}
+
 .qrcode-test-container .el-button {
   padding: 4px 8px;
   font-size: 12px;
@@ -4650,5 +6572,20 @@ export default {
   100% {
     transform: translateX(0px) translateZ(0);
   }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.simulate-order-tip {
+  margin: 0;
+  line-height: 1.6;
+  color: #606266;
 }
 </style>

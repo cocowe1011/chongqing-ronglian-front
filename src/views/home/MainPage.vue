@@ -1107,6 +1107,15 @@
         </div>
         <div class="test-panel-content">
           <div class="test-section">
+            <span class="test-label">调试模式:</span>
+            <div class="scan-simulate-row">
+              <el-switch v-model="debugMode" size="small" />
+              <span class="debug-mode-hint"
+                >开启后 1009 请求不做校验直接下发任务号</span
+              >
+            </div>
+          </div>
+          <div class="test-section">
             <span class="test-label">模拟扫码:</span>
             <div class="qrcode-test-container">
               <div class="scan-simulate-row">
@@ -1513,6 +1522,8 @@ export default {
         field4: ''
       },
       showTestPanel: false,
+      // 调试模式：开启后 1009 请求跳过条码、上货队列与订单校验
+      debugMode: false,
       orderQueryDialogVisible: false,
       ordersList: [],
       ordersLoading: false,
@@ -2706,6 +2717,16 @@ export default {
       return fields.some((field) => String(field || '').trim() === code);
     },
     handle10009ScanRequest() {
+      // 调试模式：不校验条码、上货队列与执行中订单，直接下发任务号和允许出货
+      if (this.debugMode) {
+        const taskNo = this.nextTaskNo();
+        this.pulseWriteToPLC('W_DBW48', taskNo, 1000);
+        this.pulseWriteToPLC('W_DBW50', 1, 1000);
+        this.addLog(
+          `调试模式：10009请求直接下发任务号 ${taskNo} 写入 DB1001.DBW48，允许出货 DB1001.DBW50=1，均持续 1 秒`
+        );
+        return;
+      }
       const code = String(this.palletScanCode || '')
         .replace(/\0/g, '')
         .trim();
@@ -6196,6 +6217,11 @@ export default {
   width: 36px;
   flex-shrink: 0;
   color: #7eb8ff;
+  font-size: 12px;
+}
+
+.debug-mode-hint {
+  color: rgba(126, 184, 255, 0.75);
   font-size: 12px;
 }
 

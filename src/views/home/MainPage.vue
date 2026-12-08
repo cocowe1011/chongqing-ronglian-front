@@ -1824,85 +1824,85 @@ export default {
     // 保存监听器引用，以便组件销毁时移除，避免重复注册和内存泄漏
     this.receivedMsgHandler = (event, values) => {
       void event;
-      // const getBit = (word, bitIndex) => ((word >> bitIndex) & 1).toString();
+      const getBit = (word, bitIndex) => ((word >> bitIndex) & 1).toString();
 
-      // // DBW0 输送线看门狗心跳
-      // this.conveyorHeartbeat = Number(values.DBW0 ?? 0);
-      // // DBW2 输送线当前运行状态
-      // this.conveyorRunStatus = Number(values.DBW2 ?? 0);
+      // DBW0 输送线看门狗心跳
+      this.conveyorHeartbeat = Number(values.DBW0 ?? 0);
+      // DBW2 输送线当前运行状态
+      this.conveyorRunStatus = Number(values.DBW2 ?? 0);
 
-      // // DBW4 区域报警 BIT 0~7
-      // let word4 = this.convertToWord(values.DBW4 ?? 0);
-      // this.areaAlarm.bit0 = getBit(word4, 8);
-      // this.areaAlarm.bit1 = getBit(word4, 9);
-      // this.areaAlarm.bit2 = getBit(word4, 10);
-      // this.areaAlarm.bit3 = getBit(word4, 11);
-      // this.areaAlarm.bit4 = getBit(word4, 12);
-      // this.areaAlarm.bit5 = getBit(word4, 13);
-      // this.areaAlarm.bit6 = getBit(word4, 14);
-      // this.areaAlarm.bit7 = getBit(word4, 15);
+      // DBW4 区域报警 BIT 0~7
+      let word4 = this.convertToWord(values.DBW4 ?? 0);
+      this.areaAlarm.bit0 = getBit(word4, 8);
+      this.areaAlarm.bit1 = getBit(word4, 9);
+      this.areaAlarm.bit2 = getBit(word4, 10);
+      this.areaAlarm.bit3 = getBit(word4, 11);
+      this.areaAlarm.bit4 = getBit(word4, 12);
+      this.areaAlarm.bit5 = getBit(word4, 13);
+      this.areaAlarm.bit6 = getBit(word4, 14);
+      this.areaAlarm.bit7 = getBit(word4, 15);
 
-      // // DBW6 对接输入信号 BIT 0~15
-      // let word6 = this.convertToWord(values.DBW6 ?? 0);
-      // this.photoelectricSignal.bit0 = getBit(word6, 8);
-      // this.photoelectricSignal.bit1 = getBit(word6, 9);
-      // this.photoelectricSignal.bit2 = getBit(word6, 10);
-      // this.photoelectricSignal.bit3 = getBit(word6, 11);
-      // this.photoelectricSignal.bit4 = getBit(word6, 12);
-      // this.photoelectricSignal.bit5 = getBit(word6, 13);
-      // this.photoelectricSignal.bit6 = getBit(word6, 14);
-      // this.photoelectricSignal.bit7 = getBit(word6, 15);
-      // this.photoelectricSignal.bit8 = getBit(word6, 0);
-      // this.photoelectricSignal.bit9 = getBit(word6, 1);
-      // this.photoelectricSignal.bit10 = getBit(word6, 2);
-      // this.photoelectricSignal.bit11 = getBit(word6, 3);
-      // this.photoelectricSignal.bit12 = getBit(word6, 4);
-      // this.photoelectricSignal.bit13 = getBit(word6, 5);
-      // this.photoelectricSignal.bit14 = getBit(word6, 6);
-      // this.photoelectricSignal.bit15 = getBit(word6, 7);
+      // DBW6 对接输入信号 BIT 0~15
+      let word6 = this.convertToWord(values.DBW6 ?? 0);
+      this.photoelectricSignal.bit0 = getBit(word6, 8);
+      this.photoelectricSignal.bit1 = getBit(word6, 9);
+      this.photoelectricSignal.bit2 = getBit(word6, 10);
+      this.photoelectricSignal.bit3 = getBit(word6, 11);
+      this.photoelectricSignal.bit4 = getBit(word6, 12);
+      this.photoelectricSignal.bit5 = getBit(word6, 13);
+      this.photoelectricSignal.bit6 = getBit(word6, 14);
+      this.photoelectricSignal.bit7 = getBit(word6, 15);
+      this.photoelectricSignal.bit8 = getBit(word6, 0);
+      this.photoelectricSignal.bit9 = getBit(word6, 1);
+      this.photoelectricSignal.bit10 = getBit(word6, 2);
+      this.photoelectricSignal.bit11 = getBit(word6, 3);
+      this.photoelectricSignal.bit12 = getBit(word6, 4);
+      this.photoelectricSignal.bit13 = getBit(word6, 5);
+      this.photoelectricSignal.bit14 = getBit(word6, 6);
+      this.photoelectricSignal.bit15 = getBit(word6, 7);
 
-      // // DBW8 电机运行信号 BIT 0~15
-      // let word8 = this.convertToWord(values.DBW8 ?? 0);
-      // this.motorRunning.bit0 = getBit(word8, 8);
-      // this.motorRunning.bit1 = getBit(word8, 9);
-      // this.motorRunning.bit2 = getBit(word8, 10);
-      // this.motorRunning.bit3 = getBit(word8, 11);
-      // this.motorRunning.bit4 = getBit(word8, 12);
-      // this.motorRunning.bit5 = getBit(word8, 13);
-      // this.motorRunning.bit6 = getBit(word8, 14);
-      // this.motorRunning.bit7 = getBit(word8, 15);
-      // this.motorRunning.bit8 = getBit(word8, 0);
-      // this.motorRunning.bit9 = getBit(word8, 1);
-      // this.motorRunning.bit10 = getBit(word8, 2);
-      // this.motorRunning.bit11 = getBit(word8, 3);
-      // this.motorRunning.bit12 = getBit(word8, 4);
-      // this.motorRunning.bit13 = getBit(word8, 5);
-      // this.motorRunning.bit14 = getBit(word8, 6);
-      // this.motorRunning.bit15 = getBit(word8, 7);
+      // DBW8 电机运行信号 BIT 0~15
+      let word8 = this.convertToWord(values.DBW8 ?? 0);
+      this.motorRunning.bit0 = getBit(word8, 8);
+      this.motorRunning.bit1 = getBit(word8, 9);
+      this.motorRunning.bit2 = getBit(word8, 10);
+      this.motorRunning.bit3 = getBit(word8, 11);
+      this.motorRunning.bit4 = getBit(word8, 12);
+      this.motorRunning.bit5 = getBit(word8, 13);
+      this.motorRunning.bit6 = getBit(word8, 14);
+      this.motorRunning.bit7 = getBit(word8, 15);
+      this.motorRunning.bit8 = getBit(word8, 0);
+      this.motorRunning.bit9 = getBit(word8, 1);
+      this.motorRunning.bit10 = getBit(word8, 2);
+      this.motorRunning.bit11 = getBit(word8, 3);
+      this.motorRunning.bit12 = getBit(word8, 4);
+      this.motorRunning.bit13 = getBit(word8, 5);
+      this.motorRunning.bit14 = getBit(word8, 6);
+      this.motorRunning.bit15 = getBit(word8, 7);
 
-      // // DBW10 A工位当前码垛数量
-      // this.stationAPalletQty = Number(values.DBW10 ?? 0);
-      // // DBW12 B工位当前码垛数量
-      // this.stationBPalletQty = Number(values.DBW12 ?? 0);
-      // // DBW14 A工位码垛完成
-      // this.stationAPalletDone = Number(values.DBW14 ?? 0);
-      // // DBW16 B工位码垛完成
-      // this.stationBPalletDone = Number(values.DBW16 ?? 0);
-      // // DBW18 机器人抓取成功
-      // this.robotGrabSuccess = Number(values.DBW18 ?? 0);
+      // DBW10 A工位当前码垛数量
+      this.stationAPalletQty = Number(values.DBW10 ?? 0);
+      // DBW12 B工位当前码垛数量
+      this.stationBPalletQty = Number(values.DBW12 ?? 0);
+      // DBW14 A工位码垛完成
+      this.stationAPalletDone = Number(values.DBW14 ?? 0);
+      // DBW16 B工位码垛完成
+      this.stationBPalletDone = Number(values.DBW16 ?? 0);
+      // DBW18 机器人抓取成功
+      this.robotGrabSuccess = Number(values.DBW18 ?? 0);
 
-      // // DBB30 10009扫码
-      // this.palletScanCode = values.DBB30 ?? '';
-      // // DBW20-26 四段任务号
-      // this.taskNo10009 = Number(values.DBW20 ?? 0);
-      // this.taskNo10012 = Number(values.DBW22 ?? 0);
-      // this.taskNo10013 = Number(values.DBW24 ?? 0);
-      // this.taskNo10014 = Number(values.DBW26 ?? 0);
-      // // DBW90 10009请求任务号
-      // this.requestTaskNo10009 = Number(values.DBW90 ?? 0);
-      // // DBB50 A工位空托盘码，DBB70 B工位空托盘码
-      // this.stationAEmptyTrayCode = values.DBB50 ?? '';
-      // this.stationBEmptyTrayCode = values.DBB70 ?? '';
+      // DBB30 10009扫码
+      this.palletScanCode = values.DBB30 ?? '';
+      // DBW20-26 四段任务号
+      this.taskNo10009 = Number(values.DBW20 ?? 0);
+      this.taskNo10012 = Number(values.DBW22 ?? 0);
+      this.taskNo10013 = Number(values.DBW24 ?? 0);
+      this.taskNo10014 = Number(values.DBW26 ?? 0);
+      // DBW90 10009请求任务号
+      this.requestTaskNo10009 = Number(values.DBW90 ?? 0);
+      // DBB50 A工位空托盘码，DBB70 B工位空托盘码
+      this.stationAEmptyTrayCode = values.DBB50 ?? '';
+      this.stationBEmptyTrayCode = values.DBB70 ?? '';
     };
     ipcRenderer.on('receivedMsg', this.receivedMsgHandler);
     // 给PLC数据加载时间

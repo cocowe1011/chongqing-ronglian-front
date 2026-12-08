@@ -2807,7 +2807,12 @@ export default {
       let command = 2;
       let reason = '任务号未匹配上货队列';
       let tray = null;
-      if (index >= 0) {
+      if (this.debugMode) {
+        // 调试模式：10012 直接允许进入码垛，不校验订单与上货队列匹配
+        command = 1;
+        reason = '调试模式直接允许进入码垛';
+        if (index >= 0) tray = trays[index];
+      } else if (index >= 0) {
         tray = trays[index];
         if (this.goodsMatchesRunningOrder(tray, runningOrder)) {
           command = 1;

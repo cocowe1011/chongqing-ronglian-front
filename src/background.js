@@ -505,6 +505,16 @@ function conPLC() {
           conn.addItems('DBB50'); // A工位空托盘码信息 DB1000.DBB50-69
           conn.addItems('DBB70'); // B工位空托盘码信息 DB1000.DBB70-89
           conn.addItems('DBW90'); // 10009请求任务号 DB1000.DBW90
+          conn.addItems('DBW92'); // 10001故障（BIT 8~11，整字读）
+          conn.addItems('DBW94'); // 10002故障（BIT 8~11，整字读）
+          conn.addItems('DBW96'); // 10006故障（BIT 8~13，整字读）
+          conn.addItems('DBW98'); // 10007故障（BIT 8~11，整字读）
+          conn.addItems('DBW100'); // 10008故障（BIT 8~11，整字读）
+          conn.addItems('DBW102'); // 10009故障（BIT 8~12，整字读）
+          conn.addItems('DBW104'); // 10012故障（BIT 8~13，整字读；CSV 写成 DBB104）
+          conn.addItems('DBW106'); // 10013故障（BIT 8~12，整字读）
+          conn.addItems('DBW108'); // 10014故障（BIT 8~12，整字读）
+          conn.addItems('DBW110'); // 10003故障（BIT 8~11，整字读）
           // 单连接串行读写，避免 read/write 并发导致整批 BAD 255
           startPlcIoScheduler();
         }
@@ -595,6 +605,16 @@ var variables = {
   DBB50: 'DB1000,C50.20', // A工位空托盘码信息 DBB50-69
   DBB70: 'DB1000,C70.20', // B工位空托盘码信息 DBB70-89
   DBW90: 'DB1000,INT90', // 10009请求任务号
+  DBW92: 'DB1000,INT92', // 10001故障（BIT 8~11，整字读）
+  DBW94: 'DB1000,INT94', // 10002故障（BIT 8~11，整字读）
+  DBW96: 'DB1000,INT96', // 10006故障（BIT 8~13，整字读）
+  DBW98: 'DB1000,INT98', // 10007故障（BIT 8~11，整字读）
+  DBW100: 'DB1000,INT100', // 10008故障（BIT 8~11，整字读）
+  DBW102: 'DB1000,INT102', // 10009故障（BIT 8~12，整字读）
+  DBW104: 'DB1000,INT104', // 10012故障（BIT 8~13，整字读；CSV 写成 DBB104）
+  DBW106: 'DB1000,INT106', // 10013故障（BIT 8~12，整字读）
+  DBW108: 'DB1000,INT108', // 10014故障（BIT 8~12，整字读）
+  DBW110: 'DB1000,INT110', // 10003故障（BIT 8~11，整字读）
   // —— 写入（写入点位.csv / DB1001，均为标量 INT）——
   W_DBW0: 'DB1001,INT0', // WCS看门狗心跳
   W_DBW2: 'DB1001,INT2', // WCS-全线启动（系统在线）
@@ -613,7 +633,7 @@ var variables = {
   W_DBW28: 'DB1001,INT28', // 手动执行电机编号3
   W_DBW30: 'DB1001,INT30', // 手自动模式切换
   W_DBW32: 'DB1001,INT32', // 手动启动（按1松0）
-  W_DBW34: 'DB1001,INT34', // 停止（面板已去掉按钮，不再周期写）
+  W_DBW34: 'DB1001,INT34', // 初始化（按1松0，清除当前选择电机的PLC内部状态）
   W_DBW36: 'DB1001,INT36', // 上升
   W_DBW38: 'DB1001,INT38', // 下降
   W_DBW40: 'DB1001,INT40', // 有无半托
@@ -631,13 +651,14 @@ var variables = {
 // 仅心跳、全线控制与点动（按1松0）保持写；
 // 其余手动命令由渲染进程 writeSingleValueToPLC 脉冲下发、2秒后 cancelWriteToPLC 取消，
 // 避免 WCS 启动时用初值覆盖 PLC 侧已有指令
-var writeStrArr = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+var writeStrArr = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 var writeAddArr = [
   'W_DBW0', // WCS看门狗心跳
   'W_DBW2', // WCS-全线启动
   'W_DBW4', // WCS-全线停止
   'W_DBW6', // WCS-故障复位
   'W_DBW32', // 手动启动（按1松0）
+  'W_DBW34', // 初始化（按1松0）
   'W_DBW36', // 上升（按1松0）
   'W_DBW38', // 下降（按1松0）
   'W_DBW56', // 居中（按1松0）

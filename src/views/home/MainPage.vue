@@ -1349,8 +1349,20 @@
           </div>
         </div>
 
-        <!-- 点动 DBW32/36/38/56/58 按1松0 -->
+        <!-- 点动 DBW34/32/36/38/56/58 按1松0 -->
         <div class="manual-action-grid">
+          <button
+            type="button"
+            class="manual-action"
+            :class="{ active: manualJogStates.init }"
+            :disabled="manualMode !== 0"
+            @mousedown="jogPress('init')"
+            @mouseup="jogRelease('init')"
+            @mouseleave="jogRelease('init')"
+          >
+            <el-icon><Refresh /></el-icon>
+            <span>初始化</span>
+          </button>
           <button
             type="button"
             class="manual-action manual-action--start"
@@ -1413,7 +1425,7 @@
           </button>
         </div>
         <div class="manual-tip">
-          手动启动、上升、下降、居中、阻挡需按住，松开即复位
+          初始化、手动启动、上升、下降、居中、阻挡需按住，松开即复位
         </div>
       </div>
     </div>
@@ -1467,6 +1479,7 @@ const remote = require('electron').remote;
 
 // 手动点动点位地址（按1松0）与名称
 const MANUAL_JOG_ADDRS = {
+  init: 'W_DBW34',
   start: 'W_DBW32',
   up: 'W_DBW36',
   down: 'W_DBW38',
@@ -1474,6 +1487,7 @@ const MANUAL_JOG_ADDRS = {
   block: 'W_DBW58'
 };
 const MANUAL_JOG_NAMES = {
+  init: '初始化',
   start: '手动启动',
   up: '上升',
   down: '下降',
@@ -1520,6 +1534,7 @@ export default {
       manualMotorSlots: [{ value: 0 }, { value: 0 }, { value: 0 }],
       // 点动按钮按下状态（按1松0）
       manualJogStates: {
+        init: false,
         start: false,
         up: false,
         down: false,
@@ -1536,6 +1551,94 @@ export default {
       activeLogType: 'running',
       runningLogs: [], // 修改为空数组
       alarmLogs: [], // 修改为空数组
+      // 故障字当前值，上升沿对照 alarmMapping 记报警日志
+      alarmPoints: {
+        DBW4: 0, // 区域报警
+        DBW92: 0, // 10001故障
+        DBW94: 0, // 10002故障
+        DBW96: 0, // 10006故障
+        DBW98: 0, // 10007故障
+        DBW100: 0, // 10008故障
+        DBW102: 0, // 10009故障
+        DBW104: 0, // 10012故障
+        DBW106: 0, // 10013故障
+        DBW108: 0, // 10014故障
+        DBW110: 0 // 10003故障
+      },
+      alarmMapping: {
+        DBW4: {
+          bit0: '机器人故障报警',
+          bit1: '输送线故障',
+          bit3: '急停报警'
+        },
+        DBW92: {
+          bit8: '10001故障-进出货异常报警',
+          bit9: '10001故障-堵货报警',
+          bit10: '10001故障-电机异常',
+          bit11: '10001故障-线体接收货物超时'
+        },
+        DBW94: {
+          bit8: '10002故障-进出货异常报警',
+          bit9: '10002故障-堵货报警',
+          bit10: '10002故障-电机异常',
+          bit11: '10002故障-线体接收货物超时'
+        },
+        DBW96: {
+          bit8: '10006故障-顶升电机异常报警',
+          bit9: '10006故障-皮带电机报警',
+          bit10: '10006故障-滚筒电机报警',
+          bit11: '10006故障-进出货异常报警',
+          bit12: '10006故障-堵货报警',
+          bit13: '10006故障-线体接收货物超时'
+        },
+        DBW98: {
+          bit8: '10007故障-进出货异常报警',
+          bit9: '10007故障-堵货报警',
+          bit10: '10007故障-电机异常',
+          bit11: '10007故障-线体接收货物超时'
+        },
+        DBW100: {
+          bit8: '10008故障-进出货异常报警',
+          bit9: '10008故障-堵货报警',
+          bit10: '10008故障-电机异常',
+          bit11: '10008故障-线体接收货物超时'
+        },
+        DBW102: {
+          bit8: '10009故障-进出货异常报警',
+          bit9: '10009故障-堵货报警',
+          bit10: '10009故障-任务号异常报警',
+          bit11: '10009故障-电机异常',
+          bit12: '10009故障-线体接收货物超时'
+        },
+        DBW104: {
+          bit8: '10012故障-顶升电机异常报警',
+          bit9: '10012故障-皮带电机报警',
+          bit10: '10012故障-滚筒电机报警',
+          bit11: '10012故障-进出货异常报警',
+          bit12: '10012故障-堵货报警',
+          bit13: '10012故障-线体接收货物超时'
+        },
+        DBW106: {
+          bit8: '10013故障-进出货异常报警',
+          bit9: '10013故障-堵货报警',
+          bit10: '10013故障-任务号异常报警',
+          bit11: '10013故障-电机异常',
+          bit12: '10013故障-线体接收货物超时'
+        },
+        DBW108: {
+          bit8: '10014故障-进出货异常报警',
+          bit9: '10014故障-堵货报警',
+          bit10: '10014故障-任务号异常报警',
+          bit11: '10014故障-电机异常',
+          bit12: '10014故障-线体接收货物超时'
+        },
+        DBW110: {
+          bit8: '10003故障-进出货异常报警',
+          bit9: '10003故障-堵货报警',
+          bit10: '10003故障-电机异常',
+          bit11: '10003故障-线体接收货物超时'
+        }
+      },
       nowTrays: [],
       draggedTray: null,
       draggedTrayIndex: null,
@@ -1903,6 +2006,21 @@ export default {
       // DBB50 A工位空托盘码，DBB70 B工位空托盘码
       this.stationAEmptyTrayCode = values.DBB50 ?? '';
       this.stationBEmptyTrayCode = values.DBB70 ?? '';
+
+      // 区域报警与设备故障字：上升沿记报警日志
+      const oldAlarmPoints = { ...this.alarmPoints };
+      this.alarmPoints.DBW4 = word4;
+      this.alarmPoints.DBW92 = this.convertToWord(values.DBW92 ?? 0);
+      this.alarmPoints.DBW94 = this.convertToWord(values.DBW94 ?? 0);
+      this.alarmPoints.DBW96 = this.convertToWord(values.DBW96 ?? 0);
+      this.alarmPoints.DBW98 = this.convertToWord(values.DBW98 ?? 0);
+      this.alarmPoints.DBW100 = this.convertToWord(values.DBW100 ?? 0);
+      this.alarmPoints.DBW102 = this.convertToWord(values.DBW102 ?? 0);
+      this.alarmPoints.DBW104 = this.convertToWord(values.DBW104 ?? 0);
+      this.alarmPoints.DBW106 = this.convertToWord(values.DBW106 ?? 0);
+      this.alarmPoints.DBW108 = this.convertToWord(values.DBW108 ?? 0);
+      this.alarmPoints.DBW110 = this.convertToWord(values.DBW110 ?? 0);
+      this.checkAlarmPoints(oldAlarmPoints);
     };
     ipcRenderer.on('receivedMsg', this.receivedMsgHandler);
     // 给PLC数据加载时间
@@ -2926,7 +3044,7 @@ export default {
     },
     // 松开全部点动按钮（面板关闭/退出页面时兜底）
     releaseManualJogs() {
-      ['start', 'up', 'down', 'center', 'block'].forEach((action) =>
+      ['init', 'start', 'up', 'down', 'center', 'block'].forEach((action) =>
         this.jogRelease(action)
       );
     },
@@ -3464,6 +3582,35 @@ export default {
       // 同时写入本地文件
       const logTypeText = type === 'running' ? '运行日志' : '报警日志';
       ipcRenderer.send('writeLogToLocal', `[${logTypeText}] ${message}`);
+    },
+    // 检查报警点位变化并触发报警（0→1 上升沿）
+    checkAlarmPoints(oldAlarmPoints) {
+      if (!this.isDataReady) return;
+
+      const getBit = (word, bitIndex) => ((word >> bitIndex) & 1).toString();
+
+      Object.keys(this.alarmPoints).forEach((address) => {
+        const newValue = this.alarmPoints[address];
+        const oldValue = oldAlarmPoints[address];
+
+        if (newValue !== oldValue) {
+          for (let logicalBit = 0; logicalBit < 16; logicalBit++) {
+            // S7大端序：逻辑bit0→word.bit8, bit7→word.bit15, bit8→word.bit0, bit15→word.bit7
+            const actualBit = logicalBit < 8 ? logicalBit + 8 : logicalBit - 8;
+            const newBit = getBit(newValue, actualBit);
+            const oldBit = getBit(oldValue, actualBit);
+
+            if (oldBit === '0' && newBit === '1') {
+              const bitKey = `bit${logicalBit}`;
+              const alarmMessage = this.alarmMapping[address]?.[bitKey];
+
+              if (alarmMessage && alarmMessage.trim() !== '') {
+                this.addLog(`报警: ${alarmMessage}`, 'alarm');
+              }
+            }
+          }
+        }
+      });
     },
     toggleBitValue(obj, bit) {
       obj[bit] = obj[bit] === '1' ? '0' : '1';
@@ -5605,7 +5752,7 @@ export default {
   .manual-control-drawer {
     position: fixed;
     z-index: 1500;
-    width: 460px;
+    width: 540px;
     max-height: 72vh;
     display: flex;
     flex-direction: column;
@@ -5746,7 +5893,7 @@ export default {
 
     .manual-action-grid {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       gap: 10px;
     }
 

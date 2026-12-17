@@ -2431,7 +2431,7 @@ export default {
       const product = pickRandomProduct();
       const stamp = this.generateOrderTimeStamp();
       const rand = String(Math.floor(Math.random() * 900) + 100);
-      const itemCode = `TEST-ITEM-${String(product.specCode).padStart(2, '0')}`;
+      const itemCode = product.itemCode;
       const productionDate = this.formatBeijingDate();
       const sizeParts = String(product.specSize || '').split('*');
       // 模拟业务编码统一保留 TEST 前缀，后端据此标记 simulationFlag。

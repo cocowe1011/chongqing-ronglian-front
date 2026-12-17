@@ -2,6 +2,7 @@
 export const MES_PRODUCT_CATALOG = [
   {
     specCode: 1,
+    itemCode: 'BZ.LGZX.B04.YZ',
     productName: '口服液瓶用铝塑组合盖',
     specSize: '470*315*260-4#',
     weight: '15.5KG',
@@ -11,6 +12,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 2,
+    itemCode: 'BZ.LGJX.B04.YZ',
     productName: '口服液瓶用铝塑组合盖',
     specSize: '470*315*260-4#',
     weight: '15.5KG',
@@ -20,6 +22,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 3,
+    itemCode: 'BZ.LGZX.B06.YZ',
     productName: '口服液瓶用铝塑组合盖',
     specSize: '480*325*290-6#',
     weight: '18.5KG',
@@ -29,6 +32,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 4,
+    itemCode: 'BZ.LGZX.A12.YZ',
     productName: '口服液瓶用易刺铝盖',
     specSize: '460*315*215-12#',
     weight: '10.5KG',
@@ -38,6 +42,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 5,
+    itemCode: 'BZ.LGZX.D10.YZ',
     productName: '输液瓶用铝塑组合盖',
     specSize: '480*330*350-10#',
     weight: '9.5KG',
@@ -47,6 +52,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 6,
+    itemCode: 'BZ.LGZX.F11.YZ',
     productName: '抗生素瓶用铝塑组合盖',
     specSize: '480*330*340-11#',
     weight: '10.5KG',
@@ -56,6 +62,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 7,
+    itemCode: 'BZ.LGZX.F07.YZ',
     productName: '抗生素瓶用铝塑组合盖',
     specSize: '480*325*290-7#',
     weight: '8.5KG',
@@ -65,6 +72,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 8,
+    itemCode: 'BZ.LGZX.F13.WZ',
     productName: '抗生素瓶用铝塑组合盖',
     specSize: '480*330*360-13#',
     weight: '10.5KG',
@@ -74,6 +82,7 @@ export const MES_PRODUCT_CATALOG = [
   },
   {
     specCode: 9,
+    itemCode: 'BZ.LGZX.F14.YZ',
     productName: '抗生素瓶用铝塑组合盖',
     specSize: '515*385*300-14#',
     weight: '10.5KG',
@@ -118,6 +127,7 @@ export function buildStationGoods(product, station, halfOnFirst) {
   return [0, 1].map((index) => ({
     station,
     specCode: product.specCode,
+    itemCode: product.itemCode,
     productName: product.productName,
     specSize: product.specSize,
     weight: product.weight,

@@ -2613,7 +2613,8 @@ export default {
       const runningOrder = this.ordersList.find(
         (item) => item.orderStatus === 1 && item.orderSource === 'M02'
       );
-      const lineCode = (runningOrder && runningOrder.lineCode) || 'DB-01';
+      // 本机为 DB-01 机械码垛线，避免历史 DB-02 或测试订单导致 DB-01 的 M05 状态查不到。
+      const lineCode = 'DB-01';
       const now = Date.now();
       const stackerOnline =
         this._lastHeartbeatChangeAt > 0
@@ -2638,11 +2639,11 @@ export default {
           (trayCount > 0 ? binding.palletCode || null : null);
         const occupied = trayCount > 0 || Boolean(scannedPalletCode);
         let state = 'IDLE';
-        if (Number(doneVal) !== 0) {
+        if (Number(doneVal) !== 0 && occupied) {
           state = 'WAITING_PICKUP';
         } else if (runningOrder && occupied) {
           state = 'RUNNING';
-        } else if (runningOrder) {
+        } else if (runningOrder && runningOrder.lineCode === lineCode) {
           state = 'RUNNING';
         }
         // 逐工位按“工位 + 当前托盘码”严格匹配绑定作业号：

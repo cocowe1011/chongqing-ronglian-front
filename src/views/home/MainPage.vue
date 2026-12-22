@@ -1829,18 +1829,6 @@ export default {
         A: 'STACK01',
         B: 'STACK02'
       },
-      // 人工清托标记：区分正常满托(FULL)与人工清场半托(PARTIAL)
-      manualClearStations: {
-        A: false,
-        B: false
-      },
-      // 按“作业号|工位|托盘码”持久化稳定封托快照（requestId、completedAt、状态），多入口共用不换号不变时间
-      stationM04Seals: {},
-      // 记录各工位当前活动的封托 key，仅在可靠登记后允许下降沿清空队列
-      stationActiveSealKeys: {
-        A: '',
-        B: ''
-      },
       // 逐工位维护实际绑定（作业号、实际托盘码），托盘未搬离前不随全局订单结束丢失
       stationBindings: {
         A: { batchTaskNo: null, palletCode: null },
@@ -1896,7 +1884,10 @@ export default {
       const prev = Number(oldVal);
       if (prev === 0 && next !== 0) {
         this.addLog('A工位码垛完成，准备上报 M04 托盘结果');
-        await this.reportStationPalletToWcs('A', { trigger: 'plc_done' });
+        await this.reportStationPalletToWcs('A', {
+          trigger: 'plc_done',
+          palletType: 'FULL'
+        });
         this.maybePushLineStatusSnapshot(true);
       }
       if (prev !== 0 && next === 0) {
@@ -1910,7 +1901,10 @@ export default {
       const prev = Number(oldVal);
       if (prev === 0 && next !== 0) {
         this.addLog('B工位码垛完成，准备上报 M04 托盘结果');
-        await this.reportStationPalletToWcs('B', { trigger: 'plc_done' });
+        await this.reportStationPalletToWcs('B', {
+          trigger: 'plc_done',
+          palletType: 'FULL'
+        });
         this.maybePushLineStatusSnapshot(true);
       }
       if (prev !== 0 && next === 0) {
@@ -2092,67 +2086,8 @@ export default {
         .replace(/\0/g, '')
         .trim();
     },
-    buildStableM04RequestId(station, sealKey) {
-      // 32-bit FNV-1a hex hash，确保任意长度作业号下同一工位不同托盘均不冲突且总长 <= 32 字符。
-      let hash = 2166136261;
-      for (let i = 0; i < sealKey.length; i += 1) {
-        hash ^= sealKey.charCodeAt(i);
-        hash = Math.imul(hash, 16777619);
-      }
-      const hex = (hash >>> 0).toString(16).padStart(8, '0').toUpperCase();
-      const stamp = this.generateOrderTimeStamp();
-      return `M04-${station}-${hex}-${stamp}`.slice(0, 64);
-    },
     handleStationPalletReset(station) {
-      const runningM02 = this.ordersList.find(
-        (item) => item.orderStatus === 1 && item.orderSource === 'M02'
-      );
-      const queueId = station === 'A' ? 2 : 3;
-      const queue = this.queues.find((item) => item.id === queueId);
-      const trays =
-        queue && Array.isArray(queue.trayInfo) ? queue.trayInfo : [];
-      const hasBoxes = trays.length > 0;
-      const activeKey = this.stationActiveSealKeys[station];
-      const seal = activeKey ? this.stationM04Seals[activeKey] : null;
-      let canClear = !runningM02 || !hasBoxes;
-      if (
-        !canClear &&
-        seal &&
-        (seal.status === 'confirmed' || seal.status === 'pending_retry') &&
-        Array.isArray(seal.boxCodes)
-      ) {
-        const currentPalletCode = this.resolveActualStationPalletCode(station);
-        const expectedKey = currentPalletCode
-          ? `${runningM02.batchTaskNo}|${station}|${currentPalletCode}`
-          : '';
-        if (expectedKey && expectedKey === activeKey) {
-          const currentBoxes = this.buildM04BoxesForStation(
-            station,
-            runningM02,
-            currentPalletCode,
-            trays
-          );
-          const currentCodes = currentBoxes
-            .map((b) => (b && b.boxCode ? String(b.boxCode) : ''))
-            .filter(Boolean)
-            .sort();
-          const sealedCodes = [...seal.boxCodes].sort();
-          canClear =
-            currentCodes.length === sealedCodes.length &&
-            currentCodes.every((c, idx) => c === sealedCodes[idx]);
-        }
-      }
-      if (!canClear) {
-        this.addLog(
-          `${station}工位完成信号复位，但 M04 尚未可靠登记或当前箱清单与已登记清单不一致，保留队列防丢箱请人工核对`,
-          'alarm'
-        );
-        this.maybePushLineStatusSnapshot(true);
-        return;
-      }
       this.clearStationQueueAfterPalletChange(station);
-      this.manualClearStations[station] = false;
-      this.stationActiveSealKeys[station] = '';
       this.stationBindings[station] = { batchTaskNo: null, palletCode: null };
       this.maybePushLineStatusSnapshot(true);
     },
@@ -2164,16 +2099,14 @@ export default {
         type: 'warning'
       })
         .then(async () => {
-          this.manualClearStations[station] = true;
-          const reportRes = await this.reportStationPalletToWcs(station, {
+          const result = await this.reportStationPalletToWcs(station, {
             trigger: 'manual_clear',
             palletType: 'PARTIAL'
           });
-          if (!reportRes || !reportRes.okToProceed) {
-            this.manualClearStations[station] = false;
-            this.$message.error(
-              (reportRes && reportRes.message) ||
-                `${station}工位 M04 未可靠登记，已阻止强制清托指令`
+          if (!result || !result.ok) {
+            this.addLog(
+              `${station}工位 M04 上报失败，取消向 PLC 发送 ${addr}=1 指令`,
+              'alarm'
             );
             return;
           }
@@ -2284,332 +2217,97 @@ export default {
     },
     async reportStationPalletToWcs(station, options = {}) {
       try {
-        this.hydrateStationStateFromOrders(
-          options.order ? [options.order, ...this.ordersList] : this.ordersList
-        );
-        // 先归集已标给该工位的分拣区货物，兼容抓取脉冲先回零、数量/完成分帧到达的时序。
         this.flushPendingMarkedGoodsForStation(station);
 
-        const queueId = station === 'A' ? 2 : 3;
-        const queue = this.queues.find((item) => item.id === queueId);
-        const trays =
-          queue && Array.isArray(queue.trayInfo) ? queue.trayInfo : [];
-        const actualScannedCode = this.resolveActualStationPalletCode(station);
         const order =
           options.order ||
           this.ordersList.find(
             (item) => item.orderStatus === 1 && item.orderSource === 'M02'
           );
-
-        // 无运行中 M02 订单时：若在位托盘已有已核清的 M04 记录且箱清单一致，允许“先完单再清托”且不重发 M04；
-        // 否则若遗留未核清的 M02 货物，禁止放行强制清托指令。
         if (!order || order.orderSource !== 'M02' || !order.batchTaskNo) {
-          const hasOrphanM02Boxes = trays.some(
-            (t) =>
-              t &&
-              (t.sourceType === 'NEW' ||
-                t.sourceType === 'ORIGINAL' ||
-                Boolean(t.batchTaskNo))
-          );
-          if (hasOrphanM02Boxes) {
-            const binding = this.stationBindings[station];
-            const firstTrayBatch =
-              (trays.find((t) => t && t.batchTaskNo) || {}).batchTaskNo || '';
-            const candidateBatch =
-              (binding && binding.batchTaskNo) || firstTrayBatch;
-            const sealKey =
-              candidateBatch && actualScannedCode
-                ? `${candidateBatch}|${station}|${actualScannedCode}`
-                : '';
-            const seal = sealKey ? this.stationM04Seals[sealKey] : null;
-            if (
-              seal &&
-              (seal.status === 'confirmed' ||
-                seal.status === 'pending_retry') &&
-              Array.isArray(seal.boxCodes) &&
-              seal.boxCodes.length > 0
-            ) {
-              const sealedSet = new Set(seal.boxCodes);
-              const queueCodes = trays
-                .map((t) =>
-                  t ? String(t.boxCode || t.labelCode || '').trim() : ''
-                )
-                .filter(Boolean);
-              const allQueueBoxesSealed =
-                queueCodes.length > 0 &&
-                queueCodes.every((c) => sealedSet.has(c));
-              if (allQueueBoxesSealed) {
-                return {
-                  okToProceed: true,
-                  status: seal.status,
-                  record: seal.record || null,
-                  message: '已完成订单的在位托盘已核清 M04，允许人工清托'
-                };
-              }
-            }
-            const msg = `${station}工位存在未核清的 M02 货物但当前无运行中 M02 订单，已阻止清托`;
-            this.addLog(msg, 'alarm');
-            return {
-              okToProceed: false,
-              status: 'orphan_m02_boxes',
-              message: msg
-            };
-          }
-          return { okToProceed: true, status: 'no_pallet', message: '' };
+          this.addLog(`${station}工位当前无运行中 M02 订单，跳过 M04 上报`);
+          return { ok: true, skipped: true };
         }
 
-        // 若该工位仍绑定上一作业未移走的托盘，不以当前新作业重复上报。
-        const currentBinding = this.stationBindings[station];
-        if (
-          currentBinding &&
-          currentBinding.batchTaskNo &&
-          currentBinding.batchTaskNo !== order.batchTaskNo &&
-          actualScannedCode &&
-          currentBinding.palletCode === actualScannedCode
-        ) {
-          return {
-            okToProceed: true,
-            status: 'other_order_pallet',
-            message: `${station}工位仍为旧作业 ${currentBinding.batchTaskNo} 待取托盘，本次跳过`
-          };
+        const palletCode = this.resolveActualStationPalletCode(station);
+        if (!palletCode) {
+          this.addLog(`${station}工位未读取到扫码托盘码，跳过 M04 上报`);
+          return { ok: true, skipped: true };
         }
 
-        const isHalfStation = this.isStationLockedForPartialPallet(
+        const queueId = station === 'A' ? 2 : 3;
+        const queue = this.queues.find((item) => item.id === queueId);
+        const trays =
+          queue && Array.isArray(queue.trayInfo) ? queue.trayInfo : [];
+        const boxes = this.buildM04BoxesForStation(
           station,
-          order
+          order,
+          palletCode,
+          trays
         );
-        const plannedPartialCode = this.cleanPlcCode(order.partialPalletCode);
-        const partialSealKey = plannedPartialCode
-          ? `${order.batchTaskNo}|${station}|${plannedPartialCode}`
-          : '';
-        const partialSeal = partialSealKey
-          ? this.stationM04Seals[partialSealKey]
-          : null;
-        const partialAlreadyReported = Boolean(
-          partialSeal &&
-            (partialSeal.status === 'confirmed' ||
-              partialSeal.status === 'pending_retry')
-        );
-
-        // 首次续码原半托尚未回传前，严格核对实际扫码是否等于计划半托；
-        // 原半托已回传移走后，同一作业同一工位换入的新托（如 TP003）按新托正常上报，不再误判错托。
-        if (isHalfStation && plannedPartialCode && !partialAlreadyReported) {
-          if (!actualScannedCode) {
-            const msg = `${station}工位计划半托 ${plannedPartialCode} 尚未扫码到位，禁止按计划半托封托或清托`;
-            this.addLog(msg, 'alarm');
-            return {
-              okToProceed: false,
-              status: 'partial_not_arrived',
-              message: msg
-            };
-          }
-          if (actualScannedCode !== plannedPartialCode) {
-            const msg = `${station}工位实际扫码 ${actualScannedCode} 与计划半托 ${plannedPartialCode} 不符，禁止上报请人工核对`;
-            this.addLog(msg, 'alarm');
-            return {
-              okToProceed: false,
-              status: 'wrong_pallet',
-              message: msg
-            };
-          }
-        }
-
-        const palletCode = actualScannedCode;
-
-        // 先合并原半托原箱与当前工位新箱，避免“原半托无新增箱”被误判为空托。
-        const boxes = palletCode
-          ? this.buildM04BoxesForStation(station, order, palletCode, trays)
-          : [];
-
-        // 无原箱、无新箱且无实际扫码托盘：工位空置，不虚构托盘码也不发 M04。
-        if (!trays.length && !boxes.length && !palletCode) {
-          if (options.trigger === 'manual_clear') {
-            return {
-              okToProceed: false,
-              status: 'no_pallet_for_clear',
-              message: `${station}工位无实物托盘且无在位货物，无需下发强制清托`
-            };
-          }
-          return { okToProceed: true, status: 'no_pallet', message: '' };
-        }
-        if ((trays.length > 0 || boxes.length > 0) && !palletCode) {
-          const msg = `${station}工位有 ${
-            trays.length || boxes.length
-          } 箱货物但未读取到实体托盘码，暂停 M04 上报请人工核对`;
-          this.addLog(msg, 'alarm');
-          return {
-            okToProceed: false,
-            status: 'missing_pallet_code',
-            message: msg
-          };
-        }
-
         const palletType = !boxes.length
           ? 'EMPTY'
-          : options.palletType ||
-            (this.manualClearStations[station] ? 'PARTIAL' : 'FULL');
-        const sealKey = `${order.batchTaskNo}|${station}|${palletCode}`;
-        const currentBoxCodes = boxes.map((b) => b.boxCode).sort();
-        const existingSeal = this.stationM04Seals[sealKey];
+          : options.palletType || 'PARTIAL';
+        const rand = String(Math.floor(Math.random() * 900) + 100);
+        const requestId = `M04-${station}-${this.generateOrderTimeStamp()}-${rand}`;
+        const completedAt = this.formatBeijingDateTime();
 
-        if (
-          existingSeal &&
-          (existingSeal.status === 'confirmed' ||
-            existingSeal.status === 'pending_retry')
-        ) {
-          const prevCodes = Array.isArray(existingSeal.boxCodes)
-            ? existingSeal.boxCodes
-            : [];
-          const sameBoxes =
-            prevCodes.length === currentBoxCodes.length &&
-            prevCodes.every((c, idx) => c === currentBoxCodes[idx]);
-          if (!sameBoxes) {
-            const msg = `${station}工位已登记封托清单(${prevCodes.length}箱)与当前在位箱(${currentBoxCodes.length}箱)不一致，请人工核对`;
-            this.addLog(msg, 'alarm');
-            return {
-              okToProceed: false,
-              status: 'seal_mismatch',
-              message: msg
-            };
-          }
-          this.stationActiveSealKeys[station] = sealKey;
-          return {
-            okToProceed: true,
-            status: existingSeal.status,
-            record: existingSeal.record || null,
-            message: '本托已完成 M04 登记'
-          };
-        }
-
-        if (existingSeal && existingSeal.status === 'rejected') {
-          const msg =
-            existingSeal.errorMessage ||
-            `${station}工位 M04 已被 WCS 业务拒绝，请人工核对后再重试`;
-          return {
-            okToProceed: false,
-            status: 'rejected',
-            record: existingSeal.record || null,
-            message: msg
-          };
-        }
-
-        // 超时/未获响应后重试：复用首次保存的完整原报文，防止 FULL 变成 PARTIAL 触发 1002 冲突。
-        let payload;
-        let requestId;
-        let completedAt;
-        if (existingSeal && existingSeal.payload) {
-          payload = existingSeal.payload;
-          requestId = existingSeal.requestId;
-          completedAt = existingSeal.completedAt;
-        } else {
-          requestId = this.buildStableM04RequestId(station, sealKey);
-          completedAt = this.formatBeijingDateTime();
-          payload = {
-            requestId,
-            batchTaskNo: order.batchTaskNo,
-            positionCode:
-              this.stationPositionCodes[station] ||
-              (station === 'A' ? 'STACK01' : 'STACK02'),
-            palletCode,
-            palletType,
-            completedAt,
-            boxes
-          };
-        }
-
-        this.stationM04Seals[sealKey] = {
-          requestId,
-          completedAt,
-          payload,
-          boxCodes: currentBoxCodes,
-          status: 'sending',
-          record: null,
-          errorMessage: ''
-        };
-        this.stationActiveSealKeys[station] = sealKey;
         this.stationBindings[station] = {
           batchTaskNo: order.batchTaskNo,
           palletCode
         };
 
+        const payload = {
+          requestId,
+          batchTaskNo: order.batchTaskNo,
+          positionCode:
+            this.stationPositionCodes[station] ||
+            (station === 'A' ? 'STACK01' : 'STACK02'),
+          palletCode,
+          palletType,
+          completedAt,
+          boxes
+        };
         const res = await HttpUtil.post(
           '/mes_order/reportPalletResult',
           payload
         );
         const deliveryStatus = res && res.data ? res.data.deliveryStatus : null;
         if (res && res.code === '200' && deliveryStatus === 1) {
-          this.stationM04Seals[sealKey] = {
-            requestId,
-            completedAt,
-            payload,
-            boxCodes: currentBoxCodes,
-            status: 'confirmed',
-            record: res.data,
-            errorMessage: ''
-          };
           this.addLog(
-            `${station}工位 M04(${payload.palletType}, ${palletCode}, ${payload.boxes.length}箱) 已获 WCS 确认`
+            `${station}工位 M04(${palletType}, ${palletCode}, ${boxes.length}箱) 已获 WCS 确认`
           );
-          return {
-            okToProceed: true,
-            status: 'confirmed',
-            record: res.data,
-            message: res.message || 'M04已获WCS确认'
-          };
+          return { ok: true, skipped: false, res };
         }
-        if (res && res.code === '200' && deliveryStatus === 0) {
-          this.stationM04Seals[sealKey] = {
-            requestId,
-            completedAt,
-            payload,
-            boxCodes: currentBoxCodes,
-            status: 'pending_retry',
-            record: res.data,
-            errorMessage: ''
-          };
+        if (
+          res &&
+          res.code === '200' &&
+          Number(order.simulationFlag || 0) === 1
+        ) {
           this.addLog(
-            `${station}工位 M04(${payload.palletType}, ${palletCode}, ${
-              payload.boxes.length
-            }箱) 已登记待补传：${res.message || ''}`
+            `${station}工位模拟单 M04(${palletType}, ${palletCode}, ${
+              boxes.length
+            }箱) 已提交：${res.message || ''}`
           );
-          return {
-            okToProceed: true,
-            status: 'pending_retry',
-            record: res.data,
-            message: res.message || 'M04已登记待补传'
-          };
+          return { ok: true, skipped: false, res };
         }
-        const errMsg =
-          (res && res.message) || `${station}工位 M04 业务拒绝或校验失败`;
-        this.stationM04Seals[sealKey] = {
-          requestId,
-          completedAt,
-          payload,
-          boxCodes: currentBoxCodes,
-          status: 'rejected',
-          record: (res && res.data) || null,
-          errorMessage: errMsg
-        };
+        const errMsg = (res && res.message) || `${station}工位 M04 上报失败`;
         this.addLog(
-          `${station}工位 M04(${payload.palletType}, ${palletCode}) 上报失败/业务拒绝：${errMsg}`,
+          `${station}工位 M04(${palletType}, ${palletCode}) 上报失败：${errMsg}`,
           'alarm'
         );
-        return {
-          okToProceed: false,
-          status: 'rejected',
-          record: (res && res.data) || null,
-          message: errMsg
-        };
+        this.$message.warning(errMsg);
+        return { ok: false, skipped: false, res };
       } catch (error) {
         const msg = `${station}工位 M04 上报异常：${
           (error && error.message) || '请检查中间层服务'
         }`;
         this.addLog(msg, 'alarm');
-        return { okToProceed: false, status: 'error', message: msg };
+        this.$message.warning(msg);
+        return { ok: false, skipped: false, error };
       }
     },
     buildLineStatusPayload() {
-      this.hydrateStationStateFromOrders(this.ordersList);
       const runningOrder = this.ordersList.find(
         (item) => item.orderStatus === 1 && item.orderSource === 'M02'
       );
@@ -2715,6 +2413,7 @@ export default {
       trays.forEach((tray) => {
         if (left <= 0 || tray.rejectCode === 2 || tray.palletStation) return;
         tray.palletStation = station;
+        tray.station = station;
         left -= 1;
       });
       const marked = count - left;
@@ -2904,90 +2603,12 @@ export default {
         now.getUTCSeconds()
       )}`;
     },
-    resolveStationFromPositionCode(positionCode) {
-      const code = this.cleanPlcCode(positionCode);
-      if (!code) return null;
-      if (code === this.stationPositionCodes.B || code === 'STACK02') {
-        return 'B';
-      }
-      if (code === this.stationPositionCodes.A || code === 'STACK01') {
-        return 'A';
-      }
-      return null;
-    },
-    hydrateStationStateFromOrders(orders) {
-      if (!Array.isArray(orders)) return;
-      orders.forEach((order) => {
-        if (!order || !Array.isArray(order.palletResults)) return;
-        order.palletResults.forEach((rec) => {
-          if (!rec || !rec.batchTaskNo || !rec.palletCode) return;
-          const station = this.resolveStationFromPositionCode(rec.positionCode);
-          if (!station) return;
-          const palletCode = this.cleanPlcCode(rec.palletCode);
-          const sealKey = `${rec.batchTaskNo}|${station}|${palletCode}`;
-          const status =
-            rec.deliveryStatus === 1
-              ? 'confirmed'
-              : rec.deliveryStatus === 0
-              ? 'pending_retry'
-              : 'rejected';
-          let parsedPayload = null;
-          let boxCodes = null;
-          if (rec.requestPayload) {
-            try {
-              parsedPayload =
-                typeof rec.requestPayload === 'string'
-                  ? JSON.parse(rec.requestPayload)
-                  : rec.requestPayload;
-              if (parsedPayload && Array.isArray(parsedPayload.boxes)) {
-                boxCodes = parsedPayload.boxes
-                  .map((b) => (b && b.boxCode ? String(b.boxCode) : ''))
-                  .filter(Boolean)
-                  .sort();
-              }
-            } catch (error) {
-              parsedPayload = null;
-              boxCodes = null;
-            }
-          }
-          const prev = this.stationM04Seals[sealKey];
-          // 同步最新投递状态（如 0->1 已确认 或 0->2 业务拒绝），并还原完整箱码清单避免刷新后卡单。
-          this.stationM04Seals[sealKey] = {
-            requestId: rec.requestId || (prev && prev.requestId) || '',
-            completedAt:
-              (parsedPayload && parsedPayload.completedAt) ||
-              rec.completedAt ||
-              (prev && prev.completedAt) ||
-              '',
-            payload: parsedPayload || (prev && prev.payload) || null,
-            boxCodes:
-              boxCodes !== null
-                ? boxCodes
-                : prev && Array.isArray(prev.boxCodes)
-                ? prev.boxCodes
-                : [],
-            status,
-            record: rec,
-            errorMessage: rec.lastErrorMessage || ''
-          };
-          const scanned = this.resolveActualStationPalletCode(station);
-          if (scanned && scanned === palletCode) {
-            this.stationActiveSealKeys[station] = sealKey;
-            this.stationBindings[station] = {
-              batchTaskNo: rec.batchTaskNo,
-              palletCode
-            };
-          }
-        });
-      });
-    },
     async refreshOrders() {
       this.ordersLoading = true;
       try {
         const res = await HttpUtil.post('/mes_order/queryOrderList', {});
         if (res && res.code === '200') {
           this.ordersList = res.data || [];
-          this.hydrateStationStateFromOrders(this.ordersList);
         } else {
           this.$message.error((res && res.message) || '查询订单失败');
         }
@@ -3019,34 +2640,22 @@ export default {
         this.$message.error('DB-02 为人工包装线，禁止下发至机械码垛 PLC');
         return;
       }
-      // 匹配目标原位 -> 优先空闲 A -> 空闲 B；两位均被其他托盘占用时拦截执行保留待办。
+      // 半托优先匹配目标原位 -> 空闲 A -> 空闲 B -> 默认 A，不拦截开工。
       let halfPalletStation = 'A';
-      if (order.orderSource === 'M02') {
+      if (order.orderSource === 'M02' && order.partialPalletCode) {
         const aCode = this.resolveActualStationPalletCode('A');
         const bCode = this.resolveActualStationPalletCode('B');
         const aFree = this.getQueueTrayCount(2) === 0 && !aCode;
         const bFree = this.getQueueTrayCount(3) === 0 && !bCode;
-        if (order.partialPalletCode) {
-          const targetCode = this.cleanPlcCode(order.partialPalletCode);
-          if (aCode && aCode === targetCode) {
-            halfPalletStation = 'A';
-          } else if (bCode && bCode === targetCode) {
-            halfPalletStation = 'B';
-          } else if (aFree) {
-            halfPalletStation = 'A';
-          } else if (bFree) {
-            halfPalletStation = 'B';
-          } else {
-            this.$message.warning(
-              'A、B 两个工位均被其他托盘占用，请先人工清场后再执行半托订单'
-            );
-            return;
-          }
-        } else if (!aFree && !bFree) {
-          this.$message.warning(
-            'A、B 两个工位均已被占用，请先人工清场后再执行新订单'
-          );
-          return;
+        const targetCode = this.cleanPlcCode(order.partialPalletCode);
+        if (aCode && aCode === targetCode) {
+          halfPalletStation = 'A';
+        } else if (bCode && bCode === targetCode) {
+          halfPalletStation = 'B';
+        } else if (aFree) {
+          halfPalletStation = 'A';
+        } else if (bFree) {
+          halfPalletStation = 'B';
         }
       }
       try {
@@ -3094,19 +2703,7 @@ export default {
               const targetCode = this.cleanPlcCode(order.partialPalletCode);
               const currentScanned =
                 this.resolveActualStationPalletCode(lockedStation);
-              const targetQueueId = lockedStation === 'B' ? 3 : 2;
-              const occupiedByOther =
-                (Boolean(currentScanned) && currentScanned !== targetCode) ||
-                (this.getQueueTrayCount(targetQueueId) > 0 &&
-                  currentScanned !== targetCode);
-              if (occupiedByOther) {
-                this.addLog(
-                  `${lockedStation}工位在确认执行后已被其他托盘(${
-                    currentScanned || '有货'
-                  })占用，停止发送 M06 半托就绪通知`,
-                  'alarm'
-                );
-              } else if (currentScanned !== targetCode) {
+              if (currentScanned !== targetCode) {
                 await this.reportStationPalletReadyToWcs(data, lockedStation);
               }
             }
@@ -3130,11 +2727,8 @@ export default {
       const positionCode =
         this.stationPositionCodes[station] ||
         (station === 'B' ? 'STACK02' : 'STACK01');
-      const sealKey = `READY|${order.batchTaskNo}|${station}|${palletCode}`;
-      const requestId = this.buildStableM04RequestId(station, sealKey).replace(
-        /^M04-/,
-        'READY-'
-      );
+      const rand = String(Math.floor(Math.random() * 900) + 100);
+      const requestId = `READY-${station}-${this.generateOrderTimeStamp()}-${rand}`;
       const payload = {
         requestId,
         batchTaskNo: order.batchTaskNo,
@@ -3181,29 +2775,16 @@ export default {
       const user = this.getLoginUser();
       try {
         if (order.orderSource === 'M02') {
-          // 分别独立登记 A、B 两个工位，A 失败时不得跳过 B；汇总两位结果后再决定是否允许结束订单。
-          const resA = await this.reportStationPalletToWcs('A', {
+          await this.reportStationPalletToWcs('A', {
             order,
             trigger: 'finish_order',
             palletType: 'PARTIAL'
           });
-          const resB = await this.reportStationPalletToWcs('B', {
+          await this.reportStationPalletToWcs('B', {
             order,
             trigger: 'finish_order',
             palletType: 'PARTIAL'
           });
-          if (!resA || !resA.okToProceed) {
-            this.$message.error(
-              (resA && resA.message) || 'A工位 M04 未可靠登记，已阻止结束订单'
-            );
-            return;
-          }
-          if (!resB || !resB.okToProceed) {
-            this.$message.error(
-              (resB && resB.message) || 'B工位 M04 未可靠登记，已阻止结束订单'
-            );
-            return;
-          }
         }
         const res = await HttpUtil.post('/mes_order/update', {
           id: order.id,
@@ -3213,8 +2794,6 @@ export default {
         });
         if (res && res.code === '200') {
           this.holdWriteToPLC('W_DBW40', 0);
-          this.manualClearStations.A = false;
-          this.manualClearStations.B = false;
           this.addLog(`订单 ${order.orderId} 已完成，DB1001.DBW40 写 0`);
           this.$message.success('订单已完成');
           this.refreshOrders();
@@ -3557,9 +3136,7 @@ export default {
       if (this.selectedQueueIndex === 0) {
         this.showTrays(0);
       }
-      this.addLog(
-        `M03贴码入队：订单 ${event.orderId}，箱码 ${boxCode}，工位 ${event.station}`
-      );
+      this.addLog(`M03贴码入队：订单 ${event.orderId}，箱码 ${boxCode}`);
       return 'applied';
     },
     // 脉冲写：先下发值，2秒后取消该点位写入（从写入数组移除）。
@@ -3669,11 +3246,16 @@ export default {
         return false;
       }
       const spec = Number(tray.specCode);
-      if (tray.station === 'A')
+      if (tray.station === 'A') {
         return spec === Number(runningOrder.stationASpec);
-      if (tray.station === 'B')
+      }
+      if (tray.station === 'B') {
         return spec === Number(runningOrder.stationBSpec);
-      return false;
+      }
+      return (
+        spec === Number(runningOrder.stationASpec) ||
+        spec === Number(runningOrder.stationBSpec)
+      );
     },
     // 10012 任务号从 0 变为非 0：匹配订单后写 DBW46，货物从上货区移到分拣区
     handle10012Arrive(taskNo) {
@@ -3778,69 +3360,9 @@ export default {
     palletQtyAddr(station) {
       return station === 'B' ? 'W_DBW14' : 'W_DBW12';
     },
-    isStationEligibleForRunningOrder(station) {
-      if (!this.emptyTrayScanned(station)) {
-        return false;
-      }
-      const runningOrder = this.ordersList.find(
-        (item) => item.orderStatus === 1 && item.orderSource === 'M02'
-      );
-      if (!runningOrder) {
-        return true;
-      }
-      const scannedCode = this.resolveActualStationPalletCode(station);
-      const binding = this.stationBindings[station];
-      if (
-        binding &&
-        binding.batchTaskNo &&
-        binding.batchTaskNo !== runningOrder.batchTaskNo
-      ) {
-        return false;
-      }
-      const queueId = station === 'A' ? 2 : 3;
-      const queue = this.queues.find((item) => item.id === queueId);
-      const trays =
-        queue && Array.isArray(queue.trayInfo) ? queue.trayInfo : [];
-      if (
-        trays.some(
-          (t) =>
-            t &&
-            t.batchTaskNo &&
-            String(t.batchTaskNo) !== String(runningOrder.batchTaskNo)
-        )
-      ) {
-        return false;
-      }
-      if (this.isStationLockedForPartialPallet(station, runningOrder)) {
-        const expectedCode = this.cleanPlcCode(runningOrder.partialPalletCode);
-        const partialSealKey = expectedCode
-          ? `${runningOrder.batchTaskNo}|${station}|${expectedCode}`
-          : '';
-        const partialSeal = partialSealKey
-          ? this.stationM04Seals[partialSealKey]
-          : null;
-        const partialAlreadyReported = Boolean(
-          partialSeal &&
-            (partialSeal.status === 'confirmed' ||
-              partialSeal.status === 'pending_retry')
-        );
-        // 首次原半托尚未回传前须严格匹配计划托码；原托已回传移走后，同作业换入新托正常放行。
-        if (!partialAlreadyReported) {
-          return !expectedCode || scannedCode === expectedCode;
-        }
-      }
-      return true;
-    },
     allowPalletize(station) {
       if (!this.emptyTrayScanned(station)) {
         this.addLog(`${station}工位空托未扫码成功，不下发允许码垛`, 'alarm');
-        return false;
-      }
-      if (!this.isStationEligibleForRunningOrder(station)) {
-        this.addLog(
-          `${station}工位存在非本单旧托盘或托盘码不匹配，禁止下发允许码垛`,
-          'alarm'
-        );
         return false;
       }
       const addr = this.palletAllowAddr(station);
@@ -3854,7 +3376,6 @@ export default {
         this.addLog(`10014任务号 ${taskNo} 未匹配货物`, 'alarm');
         return;
       }
-      const station = tray.station === 'B' ? 'B' : 'A';
       const orderKey = String(tray.orderId || '');
       const isFirst = !!orderKey && !this.batchFirstArrived[orderKey];
       if (isFirst) {
@@ -3885,7 +3406,17 @@ export default {
         );
         return;
       }
-      this.allowPalletize(station);
+      if (tray.station === 'A' || tray.station === 'B') {
+        this.allowPalletize(tray.station);
+      } else {
+        const allowA = this.emptyTrayScanned('A');
+        const allowB = this.emptyTrayScanned('B');
+        if (allowA) this.allowPalletize('A');
+        if (allowB) this.allowPalletize('B');
+        if (!allowA && !allowB) {
+          this.addLog('A、B工位空托均未扫码成功，不下发允许码垛', 'alarm');
+        }
+      }
     },
     confirmHalfPalletQty() {
       const alarm = this.halfPalletAlarm;
@@ -3900,34 +3431,15 @@ export default {
         this.$message.warning('请确认A、B工位已有数量');
         return;
       }
-      const eligibleA = this.isStationEligibleForRunningOrder('A');
-      const eligibleB = this.isStationEligibleForRunningOrder('B');
-      if (!eligibleA && !eligibleB) {
-        this.$message.warning(
-          'A、B 工位均未满足本单半托放行条件，请核对工位扫码托盘及旧托清场状态'
-        );
-        return;
-      }
-      const writtenParts = [];
-      if (eligibleA) {
-        this.holdWriteToPLC('W_DBW12', quantityA);
-        writtenParts.push(`A=${quantityA} 写入 DB1001.DBW12`);
-      }
-      if (eligibleB) {
-        this.holdWriteToPLC('W_DBW14', quantityB);
-        writtenParts.push(`B=${quantityB} 写入 DB1001.DBW14`);
-      }
+      this.holdWriteToPLC('W_DBW12', quantityA);
+      this.holdWriteToPLC('W_DBW14', quantityB);
       this.pulseWriteToPLC('W_DBW42', 0, 2000);
       this.halfPalletAlarm = { ...alarm, visible: false };
       this.addLog(
-        `半托已有数量已下发（${writtenParts.join('，')}），已清除报警`
+        `半托已有数量已下发（A=${quantityA} 写入 DB1001.DBW12，B=${quantityB} 写入 DB1001.DBW14），已清除报警`
       );
-      if (eligibleA) {
-        this.allowPalletize('A');
-      }
-      if (eligibleB) {
-        this.allowPalletize('B');
-      }
+      this.allowPalletize('A');
+      this.allowPalletize('B');
     },
     // 左侧操作区入口：开关手动操作面板
     toggleManualPanel() {
